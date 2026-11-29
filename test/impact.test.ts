@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { commuteImpact, INDOOR, indoorScenarios } from "../src/impact.ts";
+import { commuteImpact, INDOOR, indoorPm25, indoorScenarios } from "../src/impact.ts";
 
 describe("commuteImpact", () => {
   it("computes the weekly emissions of a 12 km car commute over 5 days", () => {
@@ -38,9 +38,11 @@ describe("commuteImpact", () => {
   it("returns at most three swaps, sorted by weekly saving, descending", () => {
     const { swaps } = commuteImpact("car", 2, 5);
     assert.equal(swaps.length, 3);
-    for (let i = 1; i < swaps.length; i++) {
-      assert.ok(swaps[i - 1]!.weeklyKgCo2Saved >= swaps[i]!.weeklyKgCo2Saved);
-    }
+    const savings = swaps.map((s) => s.weeklyKgCo2Saved);
+    assert.deepEqual(
+      savings,
+      [...savings].sort((a, b) => b - a),
+    );
   });
 
   it("never suggests a swap that emits more than the current mode", () => {
@@ -58,6 +60,22 @@ describe("commuteImpact", () => {
 
   it("returns no swaps and zero emissions for zero commuting days", () => {
     assert.deepEqual(commuteImpact("car", 12, 0), { currentWeeklyKgCo2: 0, swaps: [] });
+  });
+});
+
+describe("indoorPm25", () => {
+  const room = { outdoor: 100, roomM3: 55 };
+
+  it("matches the mass balance P·a·C_out / (a + k + CADR/V) for hand-computed cases", () => {
+    // Closed: 0.8 × 0.5 × 100 / (0.5 + 0.2) = 57.14; open: 1 × 3 × 100 / (3 + 0.2) = 93.75
+    assert.equal(indoorPm25({ ...room, cadr: 0, ventilation: INDOOR.closed }), 57.1);
+    assert.equal(indoorPm25({ ...room, cadr: 0, ventilation: INDOOR.open }), 93.8);
+    // A 250 m³/h purifier adds 250 / 55 = 4.55 air changes: 40 / 5.25 = 7.63
+    assert.equal(indoorPm25({ ...room, cadr: 250, ventilation: INDOOR.closed }), 7.6);
+  });
+
+  it("approaches the outdoor level when ventilation dwarfs deposition and filtration", () => {
+    assert.equal(indoorPm25({ ...room, cadr: 0, ventilation: { achPerH: 1e9, penetration: 1 } }), 100);
   });
 });
 

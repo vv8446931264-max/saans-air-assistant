@@ -60,24 +60,44 @@ export const INDOOR = {
   typicalCadr: 250, // m³/h, a common mid-range HEPA purifier
 } as const;
 
+/** How a room exchanges air with outdoors, such as `INDOOR.closed` or `INDOOR.open`. */
+export interface Ventilation {
+  /** Air changes per hour with outdoors. */
+  readonly achPerH: number;
+  /** Fraction of outdoor particles that get in (0–1). */
+  readonly penetration: number;
+}
+
+/** One room, as {@link indoorPm25} models it. */
+export interface IndoorInputs {
+  /** Outdoor PM2.5, µg/m³. */
+  outdoor: number;
+  /** Room volume, m³. */
+  roomM3: number;
+  /** Purifier clean-air delivery rate, m³/h (0 for none). */
+  cadr: number;
+  ventilation: Ventilation;
+}
+
 /**
  * Steady-state indoor PM2.5 (µg/m³) for one room.
- * @param ach Air changes per hour with outdoors. @param penetration Fraction of outdoor particles that get in.
+ * @example indoorPm25({ outdoor: 100, roomM3: 55, cadr: 0, ventilation: INDOOR.closed }) // → 57.1
  */
-export function indoorPm25(outdoor: number, roomM3: number, cadr: number, ach: number, penetration: number): number {
-  return round1((penetration * ach * outdoor) / (ach + INDOOR.depositionPerH + cadr / roomM3));
+export function indoorPm25({ outdoor, roomM3, cadr, ventilation }: IndoorInputs): number {
+  const { achPerH, penetration } = ventilation;
+  return round1((penetration * achPerH * outdoor) / (achPerH + INDOOR.depositionPerH + cadr / roomM3));
 }
 
 /** Indoor PM2.5 for a closed room, the same room with a purifier (typical 250 m³/h if none), and windows open. */
 export function indoorScenarios(outdoorPm25: number, roomM2: number, purifierCadr: number) {
   const roomM3 = Math.round(roomM2 * INDOOR.ceilingM);
   const cadr = purifierCadr > 0 ? purifierCadr : INDOOR.typicalCadr;
-  const { closed, open } = INDOOR;
+  const room = { outdoor: outdoorPm25, roomM3 };
   return {
     outdoorPm25: round1(outdoorPm25),
-    closedNoPurifier: indoorPm25(outdoorPm25, roomM3, 0, closed.achPerH, closed.penetration),
-    withPurifier: indoorPm25(outdoorPm25, roomM3, cadr, closed.achPerH, closed.penetration),
-    windowsOpen: indoorPm25(outdoorPm25, roomM3, 0, open.achPerH, open.penetration),
+    closedNoPurifier: indoorPm25({ ...room, cadr: 0, ventilation: INDOOR.closed }),
+    withPurifier: indoorPm25({ ...room, cadr, ventilation: INDOOR.closed }),
+    windowsOpen: indoorPm25({ ...room, cadr: 0, ventilation: INDOOR.open }),
     purifierCadr: cadr,
     roomM3,
   };

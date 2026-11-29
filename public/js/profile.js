@@ -6,7 +6,10 @@
  * @param {string} name
  * @returns {string}
  */
-const field = (fd, name) => String(fd.get(name) ?? "");
+const field = (fd, name) => {
+  const value = fd.get(name);
+  return typeof value === "string" ? value : "";
+};
 
 /**
  * Build the household profile from form data.

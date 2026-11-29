@@ -93,7 +93,9 @@ describe("fallbackPlan", () => {
     const withChild = profile({ household: { children: true, elderly: false, respiratory: true, pregnant: false } });
     const alerts = fallbackPlan(air, withChild, computeMetrics(air, withChild)).alerts;
     assert.equal(alerts.length, 1);
-    assert.match(alerts[0]!, /children, respiratory/);
+    const [alert] = alerts;
+    assert.ok(alert, "expected one alert");
+    assert.match(alert, /children, respiratory/);
   });
 
   it("only mentions the smog trap when one is detected", () => {
@@ -114,13 +116,16 @@ describe("fallbackPlan", () => {
     const wfh = profile({ commute: { mode: "wfh", km: 0, daysPerWeek: 0 } });
     const { alternatives } = fallbackPlan(air, wfh, computeMetrics(air, wfh));
     assert.equal(alternatives.length, 1);
-    assert.match(alternatives[0]!.swap, /burn/i);
+    const [alternative] = alternatives;
+    assert.ok(alternative, "expected one alternative");
+    assert.match(alternative.swap, /burn/i);
   });
 
   it("alerts name every vulnerable member", () => {
     const all = profile({ household: { children: true, elderly: true, respiratory: true, pregnant: true } });
     const [alert] = fallbackPlan(air, all, computeMetrics(air, all)).alerts;
-    assert.match(alert!, /children, elderly, respiratory, pregnant/);
+    assert.ok(alert, "expected an alert");
+    assert.match(alert, /children, elderly, respiratory, pregnant/);
   });
 
   it("lists commute swaps with their quantified saving", () => {
@@ -156,7 +161,8 @@ describe("generatePlan (Gemini mocked)", () => {
     assert.equal(result.source, "gemini");
     assert.deepEqual(result.plan, aiPlan());
     assert.equal(calls.length, 1);
-    const call = calls[0]!;
+    const [call] = calls;
+    assert.ok(call, "expected one call");
     assert.equal(new URL(call.url).host, "generativelanguage.googleapis.com");
     assert.ok(!call.url.includes("test-key"), "API key must not appear in the URL");
     assert.equal((call.init.headers as Record<string, string>)["x-goog-api-key"], "test-key");

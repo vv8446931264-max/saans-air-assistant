@@ -1,9 +1,12 @@
 // @ts-check
+/** Entry point: wires the search, location, plan and question forms to the API and keeps the page state. */
 import { fetchJson, messageOf, postJson, streamText } from "./api.js";
 import { $, clearError, el, setInvalid, showError } from "./dom.js";
 import { buildBody } from "./profile.js";
-import { renderAir, renderPlaces, renderPlan } from "./views.js";
+import { renderPlan } from "./plan-view.js";
+import { renderAir, renderPlaces } from "./views.js";
 
+/** @typedef {import('./types.js').Air} Air */
 /** @typedef {import('./types.js').Place} Place */
 /** @typedef {import('./types.js').PlanResponse} PlanResponse */
 
@@ -39,7 +42,8 @@ async function loadAir(lat, lon, name) {
   clearError();
   $("air").setAttribute("aria-busy", "true");
   try {
-    renderAir(await fetchJson(`/api/air?lat=${lat}&lon=${lon}`, { signal: controller.signal }), name);
+    const air = /** @type {Air} */ (await fetchJson(`/api/air?lat=${lat}&lon=${lon}`, { signal: controller.signal }));
+    renderAir(air, name);
   } catch (err) {
     if (!controller.signal.aborted) showError(messageOf(err, "Could not load air quality."));
   } finally {
@@ -47,7 +51,11 @@ async function loadAir(lat, lon, name) {
   }
 }
 
-/** @param {Event} e */
+/**
+ * Search submit: geocode the query and list up to five places to choose from.
+ * @param {Event} e
+ * @returns {Promise<void>}
+ */
 async function onSearch(e) {
   e.preventDefault();
   clearError();
@@ -55,12 +63,12 @@ async function onSearch(e) {
   const q = /** @type {HTMLInputElement} */ (input).value.trim();
   setStatus("Searching…");
   try {
-    const data = await fetchJson(`/api/geocode?q=${encodeURIComponent(q)}`);
-    const results = /** @type {Place[]} */ (data.results ?? []).slice(0, 5);
+    const data = /** @type {{ results?: Place[] }} */ (await fetchJson(`/api/geocode?q=${encodeURIComponent(q)}`));
+    const results = (data.results ?? []).slice(0, 5);
     renderPlaces(results, (p, label) => {
       $("geo-results").replaceChildren();
       setStatus(`Selected ${label}.`);
-      loadAir(p.lat, p.lon, p.name);
+      void loadAir(p.lat, p.lon, p.name);
     });
     setStatus(
       results.length ? `${results.length} place(s) found. Choose one:` : "No places found. Try another spelling.",
@@ -73,9 +81,13 @@ async function onSearch(e) {
   }
 }
 
+/**
+ * "Use my location": ask the browser for a position and load its air quality.
+ * @returns {void}
+ */
 function onGeolocate() {
   clearError();
-  if (!navigator.geolocation) {
+  if (!("geolocation" in navigator)) {
     showError("Your browser does not support location. Please search for your city instead.");
     return;
   }
@@ -83,7 +95,7 @@ function onGeolocate() {
   navigator.geolocation.getCurrentPosition(
     (pos) => {
       setStatus("Using your current location.");
-      loadAir(pos.coords.latitude, pos.coords.longitude, "Your location");
+      void loadAir(pos.coords.latitude, pos.coords.longitude, "Your location");
     },
     () => {
       setStatus("");
@@ -93,7 +105,11 @@ function onGeolocate() {
   );
 }
 
-/** @param {Event} e */
+/**
+ * Household form submit: request the personalised plan, render it and move focus to its heading.
+ * @param {Event} e
+ * @returns {Promise<void>}
+ */
 async function onPlan(e) {
   e.preventDefault();
   const btn = /** @type {HTMLButtonElement} */ ($("plan-btn"));
@@ -107,8 +123,7 @@ async function onPlan(e) {
   );
   try {
     const body = buildBody(new FormData(/** @type {HTMLFormElement} */ (e.currentTarget)), place);
-    /** @type {PlanResponse} */
-    const data = await fetchJson("/api/plan", postJson(body));
+    const data = /** @type {PlanResponse} */ (await fetchJson("/api/plan", postJson(body)));
     document.documentElement.lang = body.language;
     renderPlan(data, body.language);
     $("plan-h").focus();
@@ -121,7 +136,11 @@ async function onPlan(e) {
   }
 }
 
-/** @param {Event} e */
+/**
+ * Question form submit: stream the grounded answer into the output region as it arrives.
+ * @param {Event} e
+ * @returns {Promise<void>}
+ */
 async function onAsk(e) {
   e.preventDefault();
   const btn = /** @type {HTMLButtonElement} */ ($("ask-btn"));
@@ -134,7 +153,9 @@ async function onAsk(e) {
   out.lang = base.language;
   out.textContent = "";
   try {
-    await streamText("/api/ask", { ...base, question }, (text) => out.append(text));
+    await streamText("/api/ask", { ...base, question }, (text) => {
+      out.append(text);
+    });
   } catch (err) {
     showError(messageOf(err, "Could not get an answer."));
   } finally {
@@ -143,8 +164,14 @@ async function onAsk(e) {
   }
 }
 
-$("search-form").addEventListener("submit", onSearch);
+$("search-form").addEventListener("submit", (e) => {
+  void onSearch(e);
+});
 $("geo-btn").addEventListener("click", onGeolocate);
-$("profile-form").addEventListener("submit", onPlan);
-$("ask-form").addEventListener("submit", onAsk);
-loadAir(DELHI.lat, DELHI.lon, DELHI.name);
+$("profile-form").addEventListener("submit", (e) => {
+  void onPlan(e);
+});
+$("ask-form").addEventListener("submit", (e) => {
+  void onAsk(e);
+});
+void loadAir(DELHI.lat, DELHI.lon, DELHI.name);

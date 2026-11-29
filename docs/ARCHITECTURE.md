@@ -24,7 +24,7 @@ numbers. If no model answers, a rule-based plan is returned instead.
 
 | Module             | Responsibility                                                                                                                        |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/server.ts`    | Route table, the `handle()` entry point, and process wiring (listen, SIGTERM). Nothing else.                                          |
+| `src/server.ts`    | Route table, the `handle()` entry point, and the process wiring in `start()` (listen, SIGTERM). Nothing else.                         |
 | `src/http.ts`      | Security headers, `HttpError`, JSON responses (brotli or gzip at 1 KB and above), body reading (4 KB cap), Zod validation, client IP. |
 | `src/static.ts`    | Loads every servable file under `public/` at boot, hashes it (ETag), pre-compresses it, and serves it from memory.                    |
 | `src/config.ts`    | Environment variables validated with Zod once at startup. Invalid configuration stops the process before it serves requests.          |

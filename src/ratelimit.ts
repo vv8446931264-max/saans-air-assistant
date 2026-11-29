@@ -7,7 +7,10 @@ export function createRateLimiter(capacity: number, refillPerMin: number, maxKey
     bucket.tokens = Math.min(capacity, bucket.tokens + ((now - bucket.at) / 60_000) * refillPerMin);
     bucket.at = now;
     // ponytail: bounded memory by dropping the oldest key; per-instance only — use Redis if scaled out.
-    if (!buckets.has(key) && buckets.size >= maxKeys) buckets.delete(buckets.keys().next().value!);
+    if (!buckets.has(key) && buckets.size >= maxKeys) {
+      const oldest = buckets.keys().next().value;
+      if (oldest !== undefined) buckets.delete(oldest);
+    }
     buckets.set(key, bucket);
     if (bucket.tokens < 1) return false;
     bucket.tokens -= 1;

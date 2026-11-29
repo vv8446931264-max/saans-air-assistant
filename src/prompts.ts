@@ -31,17 +31,22 @@ Write today's personalised clean-air plan for this household. Respond in ${LANGU
 - alerts: 0-4 specific warnings for vulnerable members (children, elderly, respiratory conditions, pregnancy), including warning symptoms that need a doctor. Empty if none apply.`;
 }
 
+/** A follow-up question and the facts its answer is grounded in. */
+export interface AskContext {
+  air: AirReport;
+  question: string;
+  language: Language;
+  /** The household, when the user has shared one. */
+  profile?: Profile;
+  /** Impact metrics computed for that household. */
+  metrics?: Metrics;
+}
+
 /**
  * Instructions for a grounded follow-up answer. Angle brackets are stripped from the question so it
  * cannot close the <question> tag and smuggle in instructions.
  */
-export function buildAskPrompt(
-  air: AirReport,
-  question: string,
-  language: Language,
-  profile?: Profile,
-  metrics?: Metrics,
-): string {
+export function buildAskPrompt({ air, question, language, profile, metrics }: AskContext): string {
   return `<data>${facts(air, profile, metrics)}</data>
 <question>${question.replace(/[<>]/g, "")}</question>
 

@@ -6,7 +6,7 @@ import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import { z } from "zod";
 import { clientIp, encodingFor, HttpError, MAX_BODY_BYTES, readJson, sendJson, validate } from "../src/http.ts";
 
-const req = (headers: Record<string, string> = {}, remoteAddress?: string) =>
+const req = (headers: Record<string, string | string[]> = {}, remoteAddress?: string) =>
   ({ headers, socket: { remoteAddress } }) as unknown as IncomingMessage;
 
 const bodyReq = (body: string | Buffer[], headers: Record<string, string> = { "content-type": "application/json" }) =>
@@ -75,6 +75,11 @@ describe("clientIp", () => {
     assert.equal(clientIp(req({ "x-forwarded-for": " " }, "9.9.9.9")), "9.9.9.9");
     assert.equal(clientIp(req()), "unknown");
   });
+
+  it("reads a repeated header (string[]) as one comma-joined list", () => {
+    assert.equal(clientIp(req({ "x-forwarded-for": ["1.1.1.1", "2.2.2.2, 3.3.3.3"] }, "9.9.9.9")), "3.3.3.3");
+    assert.equal(encodingFor(req({ "accept-encoding": ["identity", "gzip"] })), "gzip");
+  });
 });
 
 describe("HttpError", () => {
@@ -110,7 +115,7 @@ describe("sendJson", () => {
 
   it("sends small payloads uncompressed even when compression is accepted", () => {
     const { res, state } = fakeRes();
-    sendJson(req({ "accept-encoding": "br, gzip" }), res, 200, { ok: true });
+    sendJson(req({ "accept-encoding": "br, gzip" }), res, { status: 200, body: { ok: true } });
     assert.equal(state.status, 200);
     assert.equal(state.headers["content-encoding"], undefined);
     assert.equal(state.headers["cache-control"], "no-store");
@@ -120,7 +125,7 @@ describe("sendJson", () => {
 
   it("gzips large payloads when gzip is accepted", () => {
     const { res, state } = fakeRes();
-    sendJson(req({ "accept-encoding": "gzip" }), res, 201, large, "public, max-age=60");
+    sendJson(req({ "accept-encoding": "gzip" }), res, { status: 201, body: large, cache: "public, max-age=60" });
     assert.equal(state.status, 201);
     assert.equal(state.headers["content-encoding"], "gzip");
     assert.equal(state.headers["cache-control"], "public, max-age=60");
@@ -130,14 +135,14 @@ describe("sendJson", () => {
 
   it("uses brotli for large payloads when br is accepted", () => {
     const { res, state } = fakeRes();
-    sendJson(req({ "accept-encoding": "gzip, br" }), res, 200, large);
+    sendJson(req({ "accept-encoding": "gzip, br" }), res, { status: 200, body: large });
     assert.equal(state.headers["content-encoding"], "br");
     assert.deepEqual(JSON.parse(brotliDecompressSync(state.body).toString()), large);
   });
 
   it("leaves large payloads uncompressed when the client accepts nothing", () => {
     const { res, state } = fakeRes();
-    sendJson(req(), res, 200, large);
+    sendJson(req(), res, { status: 200, body: large });
     assert.equal(state.headers["content-encoding"], undefined);
     assert.deepEqual(JSON.parse(state.body.toString()), large);
   });

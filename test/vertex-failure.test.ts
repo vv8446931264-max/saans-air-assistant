@@ -32,8 +32,10 @@ describe("Gemini on Vertex AI (global location)", () => {
     const out: string[] = [];
     for await (const chunk of gemini.streamText({ system: "s", user: "u" })) out.push(chunk);
     assert.deepEqual(out, ["hi"]);
+    const streamUrl = urls[1];
+    assert.ok(streamUrl !== undefined, "expected a streaming request");
     assert.match(
-      urls[1]!,
+      streamUrl,
       /^https:\/\/aiplatform\.googleapis\.com\/v1\/projects\/demo-project\/locations\/global\/.*:streamGenerateContent\?alt=sse$/,
     );
   });

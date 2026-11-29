@@ -21,6 +21,14 @@ export interface Category {
 
 type Band = Omit<Category, "level"> & { max: number };
 
+/** The open-ended top band: everything above 300, and the cautious answer for a reading no band matches. */
+const HAZARDOUS: Band = {
+  max: Infinity,
+  label: "Hazardous",
+  color: "#7e0023",
+  advice: "Health emergency: stay indoors with filtered air and wear an N95 if you must go out.",
+};
+
 /** US EPA AQI bands. Upper bound inclusive; the last band is open-ended so every value matches. */
 export const AQI_BANDS: readonly Band[] = [
   {
@@ -53,22 +61,17 @@ export const AQI_BANDS: readonly Band[] = [
     color: "#8f3f97",
     advice: "Avoid outdoor exertion, keep windows shut and run air purifiers.",
   },
-  {
-    max: Infinity,
-    label: "Hazardous",
-    color: "#7e0023",
-    advice: "Health emergency: stay indoors with filtered air and wear an N95 if you must go out.",
-  },
+  HAZARDOUS,
 ];
 
 /**
- * Maps a US AQI value to its EPA band.
+ * Maps a US AQI value to its EPA band. NaN, the only value no band matches, falls back to Hazardous.
  * @example categorize(226).label // → "Very Unhealthy"
  */
 export function categorize(usAqi: number): Category {
-  const level = AQI_BANDS.findIndex((band) => usAqi <= band.max);
-  const { label, color, advice } = AQI_BANDS[level]!;
-  return { level, label, color, advice };
+  const band = AQI_BANDS.find(({ max }) => usAqi <= max) ?? HAZARDOUS;
+  const { label, color, advice } = band;
+  return { level: AQI_BANDS.indexOf(band), label, color, advice };
 }
 
 /** 22 µg/m³ of PM2.5 breathed for 24 h ≈ smoking one cigarette (Berkeley Earth, 2015). */
@@ -109,15 +112,15 @@ export function findWindow(
 ): TimeWindow | null {
   let sum = 0;
   let best: TimeWindow | null = null;
-  for (let i = 0; i < hours.length; i++) {
-    sum += hours[i]!.pm25;
-    if (i >= size) sum -= hours[i - size]!.pm25;
-    if (i < size - 1) continue;
-    const start = hours[i - size + 1]!.time;
-    if (!allow(start, size)) continue;
+  for (const [i, hour] of hours.entries()) {
+    sum += hour.pm25;
+    const leaving = hours[i - size]; // the hour that just slid out (undefined while the window fills)
+    if (leaving) sum -= leaving.pm25;
+    const first = hours[i - size + 1]; // the window's first hour (undefined until it holds `size` hours)
+    if (!first || !allow(first.time, size)) continue;
     const avg = sum / size;
     if (!best || (mode === "min" ? avg < best.avgPm25 : avg > best.avgPm25)) {
-      best = { start, end: addHour(hours[i]!.time), avgPm25: round1(avg) };
+      best = { start: first.time, end: addHour(hour.time), avgPm25: round1(avg) };
     }
   }
   return best;

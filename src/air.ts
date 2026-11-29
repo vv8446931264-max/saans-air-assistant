@@ -51,8 +51,13 @@ const geocodeResponse = z.object({
     .optional(),
 });
 
+/** Open-Meteo was unreachable, answered with an error status or changed its format; `handle()` maps it to a 502. */
 export class UpstreamError extends Error {}
 
+/**
+ * GETs `url` with a timeout and validates the JSON body against `schema`.
+ * @throws {UpstreamError} On a non-2xx status or a body that does not match `schema`.
+ */
 async function getJson<T>(url: string, schema: z.ZodType<T>): Promise<T> {
   const res = await fetch(url, { signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
   if (!res.ok) throw new UpstreamError(`Upstream ${new URL(url).host} responded ${res.status}`);
@@ -61,14 +66,13 @@ async function getJson<T>(url: string, schema: z.ZodType<T>): Promise<T> {
   return parsed.data;
 }
 
-/**
- * Fetches current air quality, a 24-hour PM2.5 forecast and the weather that drives smog, in parallel,
- * then derives the category, smog-trap flag, cigarette equivalence and clean/dirty windows.
- * @throws {UpstreamError} When Open-Meteo is unreachable or returns an unexpected shape.
- */
-export async function fetchAir(lat: number, lon: number) {
+type AirResponse = z.infer<typeof airResponse>;
+type WeatherResponse = z.infer<typeof weatherResponse>;
+
+/** Requests current air quality with a 24-hour forecast, and the current weather, in parallel. */
+function fetchUpstream(lat: number, lon: number): Promise<[AirResponse, WeatherResponse]> {
   const coords = `latitude=${lat}&longitude=${lon}&timezone=auto`;
-  const [air, weather] = await Promise.all([
+  return Promise.all([
     getJson(
       `${AIR_URL}?${coords}&current=us_aqi,pm2_5,pm10,nitrogen_dioxide,ozone,carbon_monoxide&hourly=pm2_5,us_aqi&forecast_hours=${HOURS}`,
       airResponse,
@@ -78,36 +82,57 @@ export async function fetchAir(lat: number, lon: number) {
       weatherResponse,
     ),
   ]);
+}
 
-  const { current } = air;
-  const hourly: HourPoint[] = air.hourly.time.flatMap((time, i) => {
-    const pm25 = air.hourly.pm2_5[i];
-    const usAqi = air.hourly.us_aqi[i];
+/** The hourly forecast as rounded points, skipping hours the model has not filled in yet (null). */
+function toHourly(hourly: AirResponse["hourly"]): HourPoint[] {
+  return hourly.time.flatMap((time, i) => {
+    const pm25 = hourly.pm2_5[i];
+    const usAqi = hourly.us_aqi[i];
     return pm25 == null || usAqi == null ? [] : [{ time, pm25: round1(pm25), usAqi: Math.round(usAqi) }];
   });
-  const windKmh = weather.current.wind_speed_10m;
-  const boundaryLayerM = weather.hourly.boundary_layer_height[0] ?? null;
+}
 
+/** Current pollutant readings, rounded the way they are displayed. */
+function toCurrent(current: AirResponse["current"]) {
+  return {
+    time: current.time,
+    usAqi: Math.round(current.us_aqi),
+    pm25: round1(current.pm2_5),
+    pm10: round1(current.pm10),
+    no2: round1(current.nitrogen_dioxide),
+    o3: round1(current.ozone),
+    co: Math.round(current.carbon_monoxide),
+  };
+}
+
+/** The weather that drives smog, rounded; the boundary-layer height stays null when it is missing. */
+function toWeather(current: WeatherResponse["current"], boundaryLayerM: number | null) {
+  return {
+    temperatureC: round1(current.temperature_2m),
+    windKmh: round1(current.wind_speed_10m),
+    humidity: Math.round(current.relative_humidity_2m),
+    boundaryLayerM: boundaryLayerM === null ? null : Math.round(boundaryLayerM),
+  };
+}
+
+/**
+ * Fetches current air quality, a 24-hour PM2.5 forecast and the weather that drives smog, in parallel,
+ * then derives the category, smog-trap flag, cigarette equivalence and clean/dirty windows.
+ * @throws {UpstreamError} When Open-Meteo is unreachable or returns an unexpected shape.
+ */
+export async function fetchAir(lat: number, lon: number) {
+  const [air, weather] = await fetchUpstream(lat, lon);
+  const hourly = toHourly(air.hourly);
+  const boundaryLayerM = weather.hourly.boundary_layer_height[0] ?? null;
   return {
     location: { lat, lon, timezone: air.timezone },
-    current: {
-      time: current.time,
-      usAqi: Math.round(current.us_aqi),
-      pm25: round1(current.pm2_5),
-      pm10: round1(current.pm10),
-      no2: round1(current.nitrogen_dioxide),
-      o3: round1(current.ozone),
-      co: Math.round(current.carbon_monoxide),
-    },
-    category: categorize(current.us_aqi),
-    weather: {
-      temperatureC: round1(weather.current.temperature_2m),
-      windKmh: round1(windKmh),
-      humidity: Math.round(weather.current.relative_humidity_2m),
-      boundaryLayerM: boundaryLayerM === null ? null : Math.round(boundaryLayerM),
-    },
-    smogTrap: boundaryLayerM !== null && isSmogTrap(windKmh, boundaryLayerM),
-    cigarettesPerDay: cigarettesPerDay(current.pm2_5),
+    current: toCurrent(air.current),
+    category: categorize(air.current.us_aqi),
+    weather: toWeather(weather.current, boundaryLayerM),
+    // Judged on the raw readings, not the rounded display values.
+    smogTrap: boundaryLayerM !== null && isSmogTrap(weather.current.wind_speed_10m, boundaryLayerM),
+    cigarettesPerDay: cigarettesPerDay(air.current.pm2_5),
     hourly,
     windows: {
       outdoor: findWindow(hourly, WINDOW_HOURS, "min", isDaytimeWindow),

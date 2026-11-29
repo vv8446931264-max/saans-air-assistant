@@ -31,15 +31,19 @@ describe("Gemini on Vertex AI", () => {
 
     const metadata = calls.filter((c) => c.url === metadataUrl);
     assert.equal(metadata.length, 1, "token is cached across calls");
-    assert.equal((metadata[0]!.init.headers as Record<string, string>)["Metadata-Flavor"], "Google");
+    const [metadataCall] = metadata;
+    assert.ok(metadataCall, "expected a metadata call");
+    assert.equal((metadataCall.init.headers as Record<string, string>)["Metadata-Flavor"], "Google");
 
     const generate = calls.filter((c) => c.url !== metadataUrl);
     assert.equal(generate.length, 2);
+    const [generateCall] = generate;
+    assert.ok(generateCall, "expected a generate call");
     assert.equal(
-      generate[0]!.url,
+      generateCall.url,
       "https://us-central1-aiplatform.googleapis.com/v1/projects/demo-project/locations/us-central1/publishers/google/models/test-model:generateContent",
     );
-    const headers = generate[0]!.init.headers as Record<string, string>;
+    const headers = generateCall.init.headers as Record<string, string>;
     assert.equal(headers.authorization, "Bearer tok-1");
     assert.equal("x-goog-api-key" in headers, false);
   });

@@ -11,7 +11,10 @@ export function createCache<V>(ttlMs: number, maxEntries = 500) {
       if (hit && hit.expires > now) return hit.value;
       store.delete(key);
       // ponytail: FIFO eviction (Map keeps insertion order); switch to true LRU if hit rates matter.
-      if (store.size >= maxEntries) store.delete(store.keys().next().value!);
+      if (store.size >= maxEntries) {
+        const oldest = store.keys().next().value;
+        if (oldest !== undefined) store.delete(oldest);
+      }
       const value = load();
       store.set(key, { value, expires: now + ttlMs });
       value.catch(() => {

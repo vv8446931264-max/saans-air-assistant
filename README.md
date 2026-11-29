@@ -10,6 +10,19 @@
 >
 > Google PromptWars, Challenge 6
 
+## Evaluation guide
+
+Each judged criterion has an evidence document that maps every claim to the files that implement it and the tests, lint rules or CI steps that enforce it.
+
+| Criterion                   | Evidence                                     | What it covers                                                                                |
+| --------------------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Code quality                | [CODE_QUALITY.md](CODE_QUALITY.md)           | Module map, provider contract, SOLID, layering rules, lint and TypeScript policy, CI gate     |
+| Security                    | [SECURITY.md](SECURITY.md)                   | Controls in place and a threat model mapping each threat to its control and test              |
+| Efficiency                  | [EFFICIENCY.md](EFFICIENCY.md)               | Request-path costs, caches, upstream and AI cost, payload and front-end sizes                 |
+| Testing                     | [TESTING.md](TESTING.md)                     | Test pyramid, what each suite proves, test doubles, coverage gates and current numbers        |
+| Accessibility               | [ACCESSIBILITY.md](ACCESSIBILITY.md)         | WCAG 2.2 AA criteria mapped to code, live regions, focus, adaptations and automated checks    |
+| Problem statement alignment | [PROBLEM_ALIGNMENT.md](PROBLEM_ALIGNMENT.md) | Each clause of the challenge mapped to a feature, with a worked example and how GenAI is used |
+
 ## How Saans answers the challenge
 
 | Requirement                        | Feature                                                                                                                                                                                              | Where in code                                                                                |
@@ -59,7 +72,7 @@ field (`"bedrock"`, `"gemini"` or `"fallback"`) shows which one wrote the plan, 
 
 ```
 src/
-  server.ts        Routes and process wiring; handle() is the single request entry point
+  server.ts        Routes; handle() is the single request entry point, start() the process wiring
   http.ts          Security headers, HttpError, JSON in and out, Zod validation, client IP
   static.ts        public/ loaded at boot, hashed, brotli and gzip pre-compressed, served from memory
   config.ts        Environment validated with Zod at startup; bad config fails fast
@@ -175,10 +188,10 @@ Summary of [SECURITY.md](SECURITY.md):
 
 ## Testing
 
-The suite uses Node's built-in test runner, so there are no test dependencies. The current suite has 258 tests.
+The suite uses Node's built-in test runner, so there are no test dependencies. The current suite has 280 tests in 64 suites, all passing, with 100.00 % line, 97.56 % branch and 100.00 % function coverage (`npm run test:coverage`, 29 November 2026). Details are in [TESTING.md](TESTING.md).
 
 ```bash
-npm test                 # node --test (258 tests)
+npm test                 # node --test (280 tests)
 npm run test:coverage    # coverage gates: lines ≥ 90%, branches ≥ 80%, functions ≥ 90%
 npm run typecheck        # tsc (strict, includes scripts and checked JavaScript)
 npm run lint             # ESLint
@@ -191,7 +204,7 @@ Coverage areas:
 - AQI bands, window search, impact maths, caches (TTL, in-flight sharing, failure eviction), the rate limiter, and strict schemas that reject unknown keys.
 - LLM providers with mocked `fetch`: Bedrock forced tool call and streaming, Gemini key sent in a header with retries, and failover in both directions.
 - Plan orchestration: provider reported as `source`, plan cache, and the rule-based fallback.
-- Full HTTP server: security headers, compression, ETag, path traversal, 400 / 413 / 415 / 429 / 502 paths, and streaming.
+- Full HTTP server: security headers, compression, ETag, path traversal, 400 / 413 / 415 / 429 / 502 paths, streaming (including a model failure mid-answer), Open-Meteo gaps and format changes, and `start()` with its graceful `SIGTERM` shutdown.
 - Frontend unit tests in `test/frontend`: formatting helpers, the profile builder, and a static accessibility check of `index.html` (landmarks, heading order, labelled controls, noscript fallback).
 
 ## Run locally

@@ -33,27 +33,41 @@ export class HttpError extends Error {
 }
 
 /**
+ * A request header as one string. Absent reads as `""`; a repeated header (typed `string[]`) is
+ * comma-joined, which is how HTTP combines repeated field values.
+ */
+function header(req: IncomingMessage, name: string): string {
+  const value = req.headers[name];
+  return Array.isArray(value) ? value.join(",") : (value ?? "");
+}
+
+/**
  * Picks the best compression the client accepts.
  * @returns `"br"`, `"gzip"`, or `null` for identity.
  */
 export function encodingFor(req: IncomingMessage): "br" | "gzip" | null {
-  const accepted = String(req.headers["accept-encoding"] ?? "");
+  const accepted = header(req, "accept-encoding");
   if (/\bbr\b/.test(accepted)) return "br";
   return /\bgzip\b/.test(accepted) ? "gzip" : null;
 }
 
+/** A JSON response for {@link sendJson}. */
+export interface JsonReply {
+  /** HTTP status code. */
+  status: number;
+  /** Serialised with `JSON.stringify`. */
+  body: unknown;
+  /** Cache-Control value; defaults to `no-store`. */
+  cache?: string;
+}
+
 /**
- * Sends `data` as JSON, compressed when large enough and the client accepts it.
- * @param cache Cache-Control value; defaults to `no-store`.
+ * Sends a JSON reply, compressed when large enough and the client accepts it.
+ * @param reply Status code, body and optional Cache-Control value.
  */
-export function sendJson(
-  req: IncomingMessage,
-  res: ServerResponse,
-  status: number,
-  data: unknown,
-  cache = "no-store",
-): void {
-  let payload = Buffer.from(JSON.stringify(data));
+export function sendJson(req: IncomingMessage, res: ServerResponse, reply: JsonReply): void {
+  const { status, body, cache = "no-store" } = reply;
+  let payload = Buffer.from(JSON.stringify(body));
   const headers: Record<string, string | number> = {
     "content-type": "application/json; charset=utf-8",
     "cache-control": cache,
@@ -73,7 +87,7 @@ export function sendJson(
  * @throws {HttpError} 415 for a non-JSON content type, 413 above {@link MAX_BODY_BYTES}, 400 for malformed JSON.
  */
 export async function readJson(req: IncomingMessage): Promise<unknown> {
-  if (!String(req.headers["content-type"] ?? "").startsWith("application/json")) {
+  if (!header(req, "content-type").startsWith("application/json")) {
     throw new HttpError(415, "Content-Type must be application/json");
   }
   const chunks: Buffer[] = [];
@@ -106,9 +120,6 @@ export function validate<T>(schema: z.ZodType<T>, input: unknown): T {
  * X-Forwarded-For; earlier entries are client-controlled and ignored.
  */
 export function clientIp(req: IncomingMessage): string {
-  const forwarded = String(req.headers["x-forwarded-for"] ?? "")
-    .split(",")
-    .pop()
-    ?.trim();
+  const forwarded = header(req, "x-forwarded-for").split(",").pop()?.trim();
   return forwarded || req.socket.remoteAddress || "unknown";
 }

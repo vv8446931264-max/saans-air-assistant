@@ -141,7 +141,9 @@ describe("aiPlanSchema", () => {
   it("rejects over-long strings", () => {
     assert.equal(aiPlanSchema.safeParse({ ...aiPlan(), headline: "x".repeat(201) }).success, false);
     const plan = aiPlan();
-    plan.routine[0]!.action = "x".repeat(301);
+    const [step] = plan.routine;
+    assert.ok(step, "expected a routine step");
+    step.action = "x".repeat(301);
     assert.equal(aiPlanSchema.safeParse(plan).success, false);
   });
   it("rejects blank strings and missing fields", () => {

@@ -18,19 +18,24 @@ describe("log", () => {
     assert.equal(err.length, 0);
     assert.equal(out.length, 2);
     assert.ok(out.every((line) => line.endsWith("\n")));
-    const first = JSON.parse(out[0]!) as Record<string, unknown>;
+    const firstLine = out[0];
+    const secondLine = out[1];
+    assert.ok(firstLine !== undefined && secondLine !== undefined, "expected two stdout lines");
+    const first = JSON.parse(firstLine) as Record<string, unknown>;
     assert.equal(first.level, "info");
     assert.equal(first.message, "hello");
     assert.equal(first.a, 1);
     assert.ok(!Number.isNaN(Date.parse(String(first.time))));
-    assert.equal((JSON.parse(out[1]!) as Record<string, unknown>).level, "warn");
+    assert.equal((JSON.parse(secondLine) as Record<string, unknown>).level, "warn");
   });
 
   it("writes errors to stderr", (t) => {
     const { out, err } = capture(t);
     log.error("boom", { code: 7 });
     assert.equal(out.length, 0);
-    const line = JSON.parse(err[0]!) as Record<string, unknown>;
+    const errorLine = err[0];
+    assert.ok(errorLine !== undefined, "expected one stderr line");
+    const line = JSON.parse(errorLine) as Record<string, unknown>;
     assert.deepEqual([line.level, line.message, line.code], ["error", "boom", 7]);
   });
 

@@ -45,6 +45,11 @@ describe("categorize", () => {
   it("keeps values beyond the published scale in the open-ended Hazardous band", () => {
     assert.equal(categorize(10_000).label, "Hazardous");
   });
+
+  it("falls back to the cautious Hazardous band for a reading no band matches (NaN)", () => {
+    assert.deepEqual(categorize(Number.NaN), categorize(10_000));
+    assert.equal(categorize(Number.NaN).level, 5);
+  });
 });
 
 describe("cigarettesPerDay", () => {

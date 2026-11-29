@@ -47,6 +47,6 @@ export function askStream(
   return streamText({
     system: SYSTEM_PROMPT,
     temperature: ASK_TEMPERATURE,
-    user: buildAskPrompt(air, question, language, profile, metrics),
+    user: buildAskPrompt({ air, question, language, profile, metrics }),
   });
 }

@@ -1,4 +1,5 @@
 // @ts-check
+/** Hourly PM2.5 forecast as an inline SVG bar chart, plus its data-table text alternative. */
 import { el, svg } from "./dom.js";
 import { hhmm, levelOf, num } from "./format.js";
 

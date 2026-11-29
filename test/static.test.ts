@@ -80,14 +80,19 @@ describe("loadAssets", () => {
   });
 
   it("pre-compresses losslessly", () => {
-    const asset = assets.get("/index.html")!;
+    const asset = assets.get("/index.html");
+    assert.ok(asset, "expected index.html asset");
     assert.deepEqual(brotliDecompressSync(asset.br), asset.raw);
     assert.deepEqual(gunzipSync(asset.gzip), asset.raw);
   });
 });
 
 describe("serveAsset", () => {
-  const asset = () => assets.get("/index.html")!;
+  const asset = () => {
+    const found = assets.get("/index.html");
+    assert.ok(found, "expected index.html asset");
+    return found;
+  };
 
   it("sends raw bytes when no compression is accepted", () => {
     const { res, state } = fakeRes();

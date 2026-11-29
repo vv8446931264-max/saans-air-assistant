@@ -10,8 +10,12 @@ function write(level: Level, message: string, fields: Record<string, unknown>): 
 export const errorFields = (error: unknown): Record<string, unknown> =>
   error instanceof Error ? { error: error.message, name: error.name } : { error: String(error) };
 
-export const log = {
-  info: (message: string, fields: Record<string, unknown> = {}) => write("info", message, fields),
-  warn: (message: string, fields: Record<string, unknown> = {}) => write("warn", message, fields),
-  error: (message: string, fields: Record<string, unknown> = {}) => write("error", message, fields),
-};
+/** The logging function for one level: `fields` are merged into the JSON line. */
+function logger(level: Level): (message: string, fields?: Record<string, unknown>) => void {
+  return (message, fields = {}) => {
+    write(level, message, fields);
+  };
+}
+
+/** `log.info` and `log.warn` write to stdout, `log.error` to stderr; every call is one JSON line. */
+export const log = { info: logger("info"), warn: logger("warn"), error: logger("error") };
