@@ -2,7 +2,7 @@
 
 > *Saans* means "breath" in Hindi. Saans turns live city air data into a personalised, quantified plan for families living through winter smog.
 
-**Live demo:** <DEPLOY_URL>
+**Live demo:** https://saans-air-assistant-tau.vercel.app
 
 ![CI](https://github.com/vv8446931264-max/saans-air-assistant/actions/workflows/ci.yml/badge.svg)
 
@@ -43,9 +43,8 @@ Browser ──> POST /api/plan
 | Service | Use |
 |---|---|
 | Gemini API | Default model `gemini-3.5-flash-lite` (override with `GEMINI_MODEL`). Called via REST, no SDK. Plans use structured JSON output with `responseJsonSchema` generated from the Zod schema. Q&A uses SSE streaming. |
-| Vertex AI | Production backend when `VERTEX_PROJECT` is set. Authenticates with the Cloud Run service account through the metadata server, so no API key is stored in production. |
-| Cloud Run | Runs the container; scales to zero. |
-| Cloud Build | Builds the container from source on deploy. |
+| Vertex AI | Alternative backend when `VERTEX_PROJECT` is set: authenticates with the Cloud Run service account through the metadata server, so no API key exists anywhere. |
+| Cloud Run + Cloud Build | First-class deploy target via the included `Dockerfile` (`gcloud run deploy --source .`); scales to zero. |
 | Open-Meteo (Copernicus CAMS) | Air quality, weather, boundary layer height and geocoding. Free and keyless. |
 
 ## Architecture
@@ -170,7 +169,15 @@ npm run dev
 
 Open http://localhost:8080.
 
-## Deploy to Cloud Run
+## Deploy
+
+The live demo runs on Vercel as a single bundled Node function (`npm run build:vercel` → Build Output API v3), with `GEMINI_API_KEY` stored as an encrypted, server-only environment variable. Every route, including static files, goes through the same handler, so headers, compression and validation match the container exactly.
+
+```bash
+npm run build:vercel && vercel deploy --prebuilt --prod
+```
+
+### Cloud Run (Vertex AI, no API key)
 
 ```bash
 gcloud run deploy saans --source . --region asia-south1 --allow-unauthenticated \
