@@ -16,7 +16,7 @@ numbers. If no model answers, a rule-based plan is returned instead.
   local development or the container image.
 - `node:http` server with no framework. Runtime dependencies: `zod` and `@aws-sdk/client-bedrock-runtime`.
 - Frontend: static HTML, CSS and vanilla ES modules, with no framework and no inline scripts or styles.
-- The same `handle()` function serves the Node server, the Lambda bundle, the Vercel bundle and the tests.
+- The same `handle()` function serves the Node server, the Lambda bundle and the tests.
 
 ## Modules
 
@@ -82,12 +82,11 @@ The modules are loaded with `modulepreload`. They are type-checked by `tsc` thro
 
 ### Scripts (`scripts/`)
 
-| File                      | Purpose                                                                                                                                                                                                        |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `scripts/deploy-aws.ts`   | Bundles `src/server.ts` with esbuild, zips it with fflate together with `public/`, creates or updates a least-privilege IAM role, Lambda function and public Function URL with response streaming. Idempotent. |
-| `scripts/build-vercel.ts` | Packages the app for Vercel's Build Output API v3 as one bundled function. A build target only, not the production host.                                                                                       |
+| File                    | Purpose                                                                                                                                                                                                        |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scripts/deploy-aws.ts` | Bundles `src/server.ts` with esbuild, zips it with fflate together with `public/`, creates or updates a least-privilege IAM role, Lambda function and public Function URL with response streaming. Idempotent. |
 
-Run with `npm run deploy:aws` and `npm run build:vercel`.
+Run with `npm run deploy:aws`.
 
 ## Request flow: `POST /api/plan`
 

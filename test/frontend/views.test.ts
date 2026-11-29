@@ -27,6 +27,14 @@ describe("renderAir", () => {
     assert.match(body(), /Avoid outdoor exertion\./);
     assert.match(body(), /≈ 6.4 cigarettes\/day/);
   });
+  it("shows the mixing-layer height, or n/a when the forecast omits it", () => {
+    views.renderAir(air(), "Delhi");
+    assert.match(body(), /3\.2 km\/h · 140 m/);
+    const base = air();
+    views.renderAir(air({ weather: { ...base.weather, boundaryLayerM: null } }), "Delhi");
+    assert.match(body(), /3\.2 km\/h · n\/a/);
+    assert.doesNotMatch(body(), /null/);
+  });
   it("shows the smog banner only when pollution is trapped", () => {
     views.renderAir(air(), "Delhi");
     assert.match(body(), /Smog trap/);

@@ -95,7 +95,7 @@ function upstreamMessage(error: unknown): string {
     : "The assistant is unavailable right now. Please retry shortly.";
 }
 
-/** Single entry point for every request (also used by the Vercel and Lambda bundles and the tests). */
+/** Single entry point for every request (also used by the Lambda bundle and the tests). */
 export async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
   const url = new URL(req.url ?? "/", "http://localhost");

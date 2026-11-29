@@ -48,6 +48,13 @@ function airHeadline(air, placeName) {
 }
 
 /**
+ * Mixing-layer (boundary-layer) height for display; the forecast sometimes omits it.
+ * @param {number | null} metres
+ * @returns {string}
+ */
+const mixingLayer = (metres) => (metres === null ? "n/a" : `${num(metres, 0)} m`);
+
+/**
  * PM2.5, cigarette-equivalent and wind/mixing-layer stat tiles.
  * @param {Air} air
  * @returns {HTMLElement}
@@ -69,7 +76,7 @@ function airStats(air) {
       "div",
       { class: "stat" },
       "Wind · mixing layer",
-      el("b", {}, `${num(w.windKmh)} km/h · ${num(w.boundaryLayerM, 0)} m`),
+      el("b", {}, `${num(w.windKmh)} km/h · ${mixingLayer(w.boundaryLayerM)}`),
     ),
   );
 }

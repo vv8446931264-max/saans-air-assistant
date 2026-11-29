@@ -2,7 +2,7 @@
 
 Saans is tested with Node's built-in runner (`node:test` with `node:assert/strict`), so the runner itself needs no dependency. Only the browser tests use two dev dependencies, `jsdom` (a DOM for the page) and `axe-core` (the accessibility audit). Tests never touch the network: `fetch` and the Bedrock SDK are replaced by in-process doubles, and the cache and rate limiter take an explicit `now` instead of reading the clock. The suite covers every layer, from pure maths through HTTP primitives, the full server over real sockets, both AI providers and their failover, the browser modules run against a jsdom page, an axe-core audit of that page, to the repository's own conventions. Coverage thresholds fail the build, and CI runs the whole suite on every push and pull request.
 
-**Current results** (`npm test` and `npm run test:coverage`, 29 November 2026): **328 tests in 76 suites, all passing. Coverage: 99.66 % of lines, 96.52 % of branches and 100.00 % of functions** (thresholds: 90 %, 80 % and 90 %).
+**Current results** (`npm test` and `npm run test:coverage`, 29 November 2026): **329 tests in 76 suites, all passing. Coverage: 99.66 % of lines, 96.54 % of branches and 100.00 % of functions** (thresholds: 90 %, 80 % and 90 %).
 
 ## Test pyramid
 

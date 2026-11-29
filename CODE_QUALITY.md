@@ -2,7 +2,7 @@
 
 Saans keeps one job per file and makes every quality rule mechanical: if a rule matters, a tool fails the build when it is broken. Application code in `src/`, `public/js/` and `scripts/` is linted with typescript-eslint's `strictTypeChecked` preset plus hard limits on file length, function length, complexity, nesting and parameter count. `tsc` type-checks everything in strict mode, including the browser JavaScript through `checkJs`. Prettier owns formatting. [test/conventions.test.ts](test/conventions.test.ts) reads the source as text and enforces the layering, logging, configuration and documentation rules that a linter cannot express. `npm run check` runs every gate locally, and the CI `quality` job runs the same gates on every push and pull request to `main`.
 
-**Current results** (`npm run check`, 29 November 2026): Prettier, ESLint and `tsc` report no problems, and `npm run test:coverage` passes **328 tests in 76 suites with 99.66 % line, 96.52 % branch and 100.00 % function coverage** (thresholds 90 %, 80 % and 90 %; details in [TESTING.md](TESTING.md#coverage)).
+**Current results** (`npm run check`, 29 November 2026): Prettier, ESLint and `tsc` report no problems, and `npm run test:coverage` passes **329 tests in 76 suites with 99.66 % line, 96.54 % branch and 100.00 % function coverage** (thresholds 90 %, 80 % and 90 %; details in [TESTING.md](TESTING.md#coverage)).
 
 ## Module map
 
@@ -54,15 +54,14 @@ Every module has one job, and the conventions test requires each file to state i
 
 ### Scripts (`scripts/`)
 
-| Module                                             | Its one job                                            |
-| -------------------------------------------------- | ------------------------------------------------------ |
-| [scripts/deploy-aws.ts](scripts/deploy-aws.ts)     | Orchestrates the AWS deployment.                       |
-| [scripts/aws/cli.ts](scripts/aws/cli.ts)           | AWS CLI wrapper: JSON in, JSON out.                    |
-| [scripts/aws/config.ts](scripts/aws/config.ts)     | Deployment constants.                                  |
-| [scripts/aws/iam.ts](scripts/aws/iam.ts)           | Least-privilege execution role.                        |
-| [scripts/aws/lambda.ts](scripts/aws/lambda.ts)     | Lambda function and its public streaming Function URL. |
-| [scripts/aws/package.ts](scripts/aws/package.ts)   | esbuild bundle and zip archive.                        |
-| [scripts/build-vercel.ts](scripts/build-vercel.ts) | Vercel Build Output API v3 bundle.                     |
+| Module                                           | Its one job                                            |
+| ------------------------------------------------ | ------------------------------------------------------ |
+| [scripts/deploy-aws.ts](scripts/deploy-aws.ts)   | Orchestrates the AWS deployment.                       |
+| [scripts/aws/cli.ts](scripts/aws/cli.ts)         | AWS CLI wrapper: JSON in, JSON out.                    |
+| [scripts/aws/config.ts](scripts/aws/config.ts)   | Deployment constants.                                  |
+| [scripts/aws/iam.ts](scripts/aws/iam.ts)         | Least-privilege execution role.                        |
+| [scripts/aws/lambda.ts](scripts/aws/lambda.ts)   | Lambda function and its public streaming Function URL. |
+| [scripts/aws/package.ts](scripts/aws/package.ts) | esbuild bundle and zip archive.                        |
 
 The request flow and API reference are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 

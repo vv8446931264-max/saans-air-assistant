@@ -93,7 +93,7 @@ node -e 'const z=require("zlib"),fs=require("fs");for(const f of process.argv.sl
 
 ## Build and runtime footprint
 
-- **Zero build step:** `npm start` is `node src/server.ts`; Node 24 strips the types at load time, and the [Dockerfile](Dockerfile) runs the same sources. Only the Lambda and Vercel bundles are built, with esbuild and minification ([scripts/aws/package.ts](scripts/aws/package.ts), [scripts/build-vercel.ts](scripts/build-vercel.ts)).
+- **Zero build step:** `npm start` is `node src/server.ts`; Node 24 strips the types at load time, and the [Dockerfile](Dockerfile) runs the same sources. Only the Lambda bundles are built, with esbuild and minification ([scripts/aws/package.ts](scripts/aws/package.ts), [scripts/build-vercel.ts](scripts/build-vercel.ts)).
 - **Small dependency surface:** one general runtime dependency, `zod`, plus `@aws-sdk/client-bedrock-runtime`, which only [src/llm/bedrock.ts](src/llm/bedrock.ts) uses. Gemini is called over REST without an SDK. The container installs production dependencies only (`npm ci --omit=dev`).
 - **Pay per use:** production runs on AWS Lambda (512 MB, 60 s timeout) behind a Function URL, so it scales to zero when idle ([scripts/aws/lambda.ts](scripts/aws/lambda.ts)).
 

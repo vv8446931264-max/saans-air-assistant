@@ -8,7 +8,7 @@
  *   location: { lat: number, lon: number, timezone: string },
  *   current: { time: string, usAqi: number, pm25: number },
  *   category: { level: number, label: string, color: string, advice: string },
- *   weather: { temperatureC: number, windKmh: number, humidity: number, boundaryLayerM: number },
+ *   weather: { temperatureC: number, windKmh: number, humidity: number, boundaryLayerM: number | null },
  *   smogTrap: boolean, cigarettesPerDay: number, hourly: Hour[],
  *   windows: { outdoor: Win | null, worst: Win | null }
  * }} Air

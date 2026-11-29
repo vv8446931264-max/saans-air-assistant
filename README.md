@@ -107,7 +107,6 @@ public/
     types.js       Shared JSDoc typedefs that mirror the API
 scripts/
   deploy-aws.ts    Bundles with esbuild, zips with fflate, creates or updates the IAM role, Lambda and Function URL
-  build-vercel.ts  Vercel Build Output API v3 bundle (build target, not production)
 test/              node:test suites for the server, plan, LLM, schemas and domain modules; test/frontend for the UI
 ```
 
@@ -143,7 +142,7 @@ Errors are `{ "error": "..." }` with status 400, 404, 405 (with an `Allow` heade
 
 ## Efficiency
 
-- No build step for local development or the container: Node 24 runs the TypeScript sources directly. Only the Lambda and Vercel bundles are built with esbuild.
+- No build step for local development or the container: Node 24 runs the TypeScript sources directly. Only the Lambda bundle is built with esbuild.
 - Two runtime dependencies (`zod`, `@aws-sdk/client-bedrock-runtime`). The Bedrock SDK is imported lazily on first use, so a process that never calls Bedrock never loads it. No frontend framework.
 - Static assets are read once at boot, pre-compressed with brotli and gzip, and served with ETag and 304 responses.
 - JSON responses of 1 KB or more are brotli or gzip compressed.
@@ -191,10 +190,10 @@ Summary of [SECURITY.md](SECURITY.md):
 
 ## Testing
 
-The suite uses Node's built-in test runner, so the runner needs no dependency (the browser tests use the `jsdom` and `axe-core` dev dependencies). The current suite has 328 tests in 76 suites, all passing, with 99.66 % line, 96.52 % branch and 100.00 % function coverage (`npm run test:coverage`, 29 November 2026). Details are in [TESTING.md](TESTING.md).
+The suite uses Node's built-in test runner, so the runner needs no dependency (the browser tests use the `jsdom` and `axe-core` dev dependencies). The current suite has 329 tests in 76 suites, all passing, with 99.66 % line, 96.52 % branch and 100.00 % function coverage (`npm run test:coverage`, 29 November 2026). Details are in [TESTING.md](TESTING.md).
 
 ```bash
-npm test                 # node --test (328 tests)
+npm test                 # node --test (329 tests)
 npm run test:coverage    # coverage gates: lines ≥ 90%, branches ≥ 80%, functions ≥ 90%
 npm run typecheck        # tsc (strict, includes scripts and checked JavaScript)
 npm run lint             # ESLint
@@ -229,10 +228,6 @@ npm run deploy:aws       # needs AWS CLI v2, configured
 ```
 
 The script (`scripts/deploy-aws.ts`) bundles the sources with esbuild, zips them with fflate together with `public/`, then creates or updates the IAM execution role (CloudWatch Logs plus Bedrock invoke on Nova 2 Lite only), the Lambda function (Node.js 22, x86_64, 512 MB, Lambda Web Adapter layer) and the public Function URL with response streaming.
-
-### Vercel (build target, not production)
-
-`npm run build:vercel && vercel deploy --prebuilt --prod` packages the app as a single bundled Node function (Build Output API v3). Production runs on AWS.
 
 ### Containers (Cloud Run, App Runner)
 
