@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Saans — Urban Air Quality Assistant</title>
+<meta name="description" content="Live air quality, clean-air windows and a personalised low-emission routine for your household, powered by CAMS data and Gemini.">
+<meta name="theme-color" content="#0f5c5c">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/styles.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to main content</a>
+<header class="site-header">
+  <h1>Saans <span class="tagline">Urban air quality assistant</span></h1>
+  <p>Know what you are breathing, and what to do about it today.</p>
+</header>
+<main id="main" tabindex="-1">
+  <div id="error" class="error" role="alert"></div>
+
+  <section class="card" aria-labelledby="loc-h">
+    <h2 id="loc-h">1. Location</h2>
+    <form id="search-form" class="row" role="search">
+      <div class="field grow">
+        <label for="q">Search a city or area</label>
+        <input id="q" name="q" type="search" minlength="2" maxlength="80" required autocomplete="off" placeholder="e.g. Delhi">
+      </div>
+      <button type="submit" class="btn">Search</button>
+      <button type="button" id="geo-btn" class="btn secondary">Use my location</button>
+    </form>
+    <p id="search-status" class="muted" role="status"></p>
+    <ul id="geo-results" class="results" aria-label="Search results"></ul>
+  </section>
+
+  <section id="air" class="card" aria-labelledby="air-h" aria-live="polite" aria-busy="true">
+    <h2 id="air-h">2. Air right now</h2>
+    <div id="air-body"><p class="muted">Loading air quality…</p></div>
+  </section>
+
+  <section class="card" aria-labelledby="hh-h">
+    <h2 id="hh-h">3. Your household</h2>
+    <form id="profile-form" class="stack">
+      <fieldset>
+        <legend>Who lives here?</legend>
+        <div class="checks">
+          <label><input type="checkbox" name="household" value="children"> Children</label>
+          <label><input type="checkbox" name="household" value="elderly"> Older adults</label>
+          <label><input type="checkbox" name="household" value="respiratory"> Asthma / lung or heart condition</label>
+          <label><input type="checkbox" name="household" value="pregnant"> Pregnancy</label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Commute</legend>
+        <div class="grid">
+          <div class="field"><label for="c-mode">Mode</label>
+            <select id="c-mode" name="mode">
+              <option value="car">Car</option><option value="two_wheeler">Two-wheeler</option>
+              <option value="auto">Auto-rickshaw</option><option value="bus">Bus</option>
+              <option value="metro">Metro</option><option value="bicycle">Bicycle</option>
+              <option value="walk">Walk</option><option value="wfh">Work from home</option>
+            </select></div>
+          <div class="field"><label for="c-km">One-way km</label>
+            <input id="c-km" name="km" type="number" min="0" max="200" step="1" value="10" inputmode="numeric"></div>
+          <div class="field"><label for="c-days">Days per week</label>
+            <input id="c-days" name="daysPerWeek" type="number" min="0" max="7" step="1" value="5" inputmode="numeric"></div>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Home</legend>
+        <div class="grid">
+          <div class="field"><label for="h-room">Main room size (m²)</label>
+            <input id="h-room" name="roomM2" type="number" min="4" max="100" step="1" value="15" inputmode="numeric"></div>
+          <div class="field"><label for="h-cadr">Purifier CADR (m³/h, 0 = none)</label>
+            <input id="h-cadr" name="purifierCadr" type="number" min="0" max="1000" step="10" value="0" inputmode="numeric"></div>
+          <div class="field"><label for="h-cook">Cooking fuel</label>
+            <select id="h-cook" name="cooking">
+              <option value="lpg">LPG</option><option value="png">Piped gas (PNG)</option>
+              <option value="electric">Electric / induction</option><option value="biomass">Biomass / wood</option>
+            </select></div>
+          <div class="field"><label for="h-heat">Winter heating</label>
+            <select id="h-heat" name="heating">
+              <option value="none">None</option><option value="electric">Electric</option>
+              <option value="gas">Gas</option><option value="coal_wood">Coal / wood</option>
+              <option value="kerosene">Kerosene</option>
+            </select></div>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Regular outdoor activities</legend>
+        <div class="checks">
+          <label><input type="checkbox" name="activities" value="morning_walk"> Morning walk</label>
+          <label><input type="checkbox" name="activities" value="school_run"> School run</label>
+          <label><input type="checkbox" name="activities" value="outdoor_sports"> Outdoor sports</label>
+          <label><input type="checkbox" name="activities" value="evening_market"> Evening market</label>
+          <label><input type="checkbox" name="activities" value="cycling"> Cycling</label>
+        </div>
+      </fieldset>
+      <div class="row">
+        <div class="field">
+          <label for="lang">Plan language</label>
+          <select id="lang" name="language">
+            <option value="en">English</option><option value="hi">हिन्दी</option>
+            <option value="bn">বাংলা</option><option value="mr">मराठी</option>
+            <option value="ta">தமிழ்</option><option value="te">తెలుగు</option>
+            <option value="es">Español</option>
+          </select>
+        </div>
+        <button type="submit" id="plan-btn" class="btn">Generate my plan</button>
+      </div>
+    </form>
+  </section>
+
+  <section id="plan" class="card" aria-labelledby="plan-h" aria-live="polite" aria-busy="false" hidden>
+    <h2 id="plan-h" tabindex="-1">4. Your plan</h2>
+    <div id="plan-body"></div>
+  </section>
+
+  <section class="card" aria-labelledby="ask-h">
+    <h2 id="ask-h">5. Ask Saans</h2>
+    <form id="ask-form" class="stack">
+      <div class="field">
+        <label for="question">Your question (max 500 characters)</label>
+        <textarea id="question" name="question" rows="3" minlength="3" maxlength="500" required placeholder="Is it safe for my child to play outside this evening?"></textarea>
+      </div>
+      <div><button type="submit" id="ask-btn" class="btn">Ask</button></div>
+    </form>
+    <div id="ask-out" class="answer" aria-live="polite"></div>
+  </section>
+</main>
+<footer class="site-footer">
+  <p>Air quality: Open-Meteo / Copernicus CAMS · AI: Google Gemini</p>
+  <p>For information only. This is not medical advice; consult a doctor for health concerns.</p>
+</footer>
+</body>
+</html>

@@ -1,0 +1,76 @@
+/** Deterministic "direct impact" maths. Gemini explains these numbers; it never invents them. */
+import { round1 } from "./aqi.ts";
+
+export const COMMUTE_MODES = ["car", "two_wheeler", "auto", "bus", "metro", "bicycle", "walk", "wfh"] as const;
+export type CommuteMode = (typeof COMMUTE_MODES)[number];
+
+/**
+ * Indicative kg CO2e per passenger-km for Indian cities: fuel economy × fuel carbon content,
+ * occupancy-adjusted for shared modes; electric modes use a ~0.7 kg/kWh grid.
+ */
+export const KG_CO2_PER_PKM: Record<CommuteMode, number> = {
+  car: 0.15,
+  two_wheeler: 0.05,
+  auto: 0.07,
+  bus: 0.04,
+  metro: 0.03,
+  bicycle: 0,
+  walk: 0,
+  wfh: 0,
+};
+
+/** Realistic swaps only: nobody walks 12 km to work. */
+const MAX_KM: Partial<Record<CommuteMode, number>> = { walk: 3, bicycle: 10 };
+const SWAP_CANDIDATES: readonly CommuteMode[] = ["walk", "bicycle", "metro", "bus", "two_wheeler"];
+const WEEKS_PER_YEAR = 48;
+
+export interface CommuteSwap {
+  mode: CommuteMode;
+  weeklyKgCo2Saved: number;
+  yearlyKgCo2Saved: number;
+}
+
+export function commuteImpact(mode: CommuteMode, km: number, daysPerWeek: number) {
+  const weeklyKm = km * 2 * daysPerWeek; // round trip
+  const current = KG_CO2_PER_PKM[mode] * weeklyKm;
+  const swaps: CommuteSwap[] = SWAP_CANDIDATES.filter(
+    (alt) => alt !== mode && KG_CO2_PER_PKM[alt] < KG_CO2_PER_PKM[mode] && km <= (MAX_KM[alt] ?? Infinity),
+  )
+    .map((alt) => {
+      const weekly = (KG_CO2_PER_PKM[mode] - KG_CO2_PER_PKM[alt]) * weeklyKm;
+      return { mode: alt, weeklyKgCo2Saved: round1(weekly), yearlyKgCo2Saved: Math.round(weekly * WEEKS_PER_YEAR) };
+    })
+    .filter((swap) => swap.weeklyKgCo2Saved > 0)
+    .sort((a, b) => b.weeklyKgCo2Saved - a.weeklyKgCo2Saved)
+    .slice(0, 3);
+  return { currentWeeklyKgCo2: round1(current), swaps };
+}
+
+/** Single-zone steady-state mass balance (Nazaroff 2004): C_in = P·a·C_out / (a + k + CADR/V). */
+export const INDOOR = {
+  ceilingM: 2.75,
+  depositionPerH: 0.2, // k: particles settling on surfaces
+  closed: { achPerH: 0.5, penetration: 0.8 }, // windows shut, typical Indian flat
+  open: { achPerH: 3, penetration: 1 }, // windows open
+  typicalCadr: 250, // m³/h, a common mid-range HEPA purifier
+} as const;
+
+export function indoorPm25(outdoor: number, roomM3: number, cadr: number, ach: number, penetration: number): number {
+  return round1((penetration * ach * outdoor) / (ach + INDOOR.depositionPerH + cadr / roomM3));
+}
+
+export function indoorScenarios(outdoorPm25: number, roomM2: number, purifierCadr: number) {
+  const roomM3 = Math.round(roomM2 * INDOOR.ceilingM);
+  const cadr = purifierCadr > 0 ? purifierCadr : INDOOR.typicalCadr;
+  const { closed, open } = INDOOR;
+  return {
+    outdoorPm25: round1(outdoorPm25),
+    closedNoPurifier: indoorPm25(outdoorPm25, roomM3, 0, closed.achPerH, closed.penetration),
+    withPurifier: indoorPm25(outdoorPm25, roomM3, cadr, closed.achPerH, closed.penetration),
+    windowsOpen: indoorPm25(outdoorPm25, roomM3, 0, open.achPerH, open.penetration),
+    purifierCadr: cadr,
+    roomM3,
+  };
+}
+
+export type IndoorScenarios = ReturnType<typeof indoorScenarios>;
