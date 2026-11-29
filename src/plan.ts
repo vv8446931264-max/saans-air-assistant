@@ -1,7 +1,7 @@
-/** Builds grounded prompts, calls Gemini, validates its output, and falls back to rules if AI is unavailable. */
+/** Builds grounded prompts, calls the LLM (Bedrock → Gemini), validates its output, and falls back to rules. */
 import type { AirReport } from "./air.ts";
 import { createCache } from "./cache.ts";
-import { generateJson, streamText } from "./gemini.ts";
+import { generateStructured, streamText, type ProviderName } from "./llm.ts";
 import { commuteImpact, indoorScenarios } from "./impact.ts";
 import { aiPlanSchema, LANGUAGES, planJsonSchema, type AiPlan, type Language, type Profile } from "./schemas.ts";
 
@@ -83,20 +83,21 @@ export function fallbackPlan(air: AirReport, profile: Profile, metrics: Metrics)
 }
 
 /** Same household + place + hour + language → same plan for 30 min. Only successful AI plans are cached. */
-const planCache = createCache<AiPlan>(30 * 60_000, 200);
+const planCache = createCache<{ provider: ProviderName; data: AiPlan }>(30 * 60_000, 200);
 
 export async function generatePlan(air: AirReport, profile: Profile, language: Language) {
   const metrics = computeMetrics(air, profile);
   const key = JSON.stringify([air.location.lat, air.location.lon, air.current.time, language, profile]);
   try {
-    const plan = await planCache.get(key, async () =>
-      aiPlanSchema.parse(
-        await generateJson({ system: SYSTEM, user: buildPlanPrompt(air, profile, metrics, language), jsonSchema: planJsonSchema }),
+    const { provider, data: plan } = await planCache.get(key, () =>
+      generateStructured(
+        { system: SYSTEM, user: buildPlanPrompt(air, profile, metrics, language), jsonSchema: planJsonSchema },
+        (raw) => aiPlanSchema.parse(raw),
       ),
     );
-    return { source: "gemini" as const, air, metrics, plan };
+    return { source: provider, air, metrics, plan };
   } catch (error) {
-    console.warn("Gemini plan failed, using rule-based fallback:", (error as Error).message);
+    console.warn("All AI providers failed, using rule-based fallback:", (error as Error).message);
     return { source: "fallback" as const, air, metrics, plan: fallbackPlan(air, profile, metrics) };
   }
 }

@@ -4,6 +4,7 @@
  *  - Google AI Studio otherwise: GEMINI_API_KEY sent in a header, never in the URL.
  */
 const MODEL = process.env.GEMINI_MODEL ?? "gemini-3.5-flash-lite";
+export const enabled = Boolean(process.env.VERTEX_PROJECT || process.env.GEMINI_API_KEY);
 const VERTEX_PROJECT = process.env.VERTEX_PROJECT;
 const VERTEX_LOCATION = process.env.VERTEX_LOCATION ?? "global";
 const TIMEOUT_MS = 25_000;
@@ -43,7 +44,7 @@ async function endpoint(method: "generateContent" | "streamGenerateContent"): Pr
   };
 }
 
-interface Prompt {
+export interface Prompt {
   system: string;
   user: string;
   jsonSchema?: object;

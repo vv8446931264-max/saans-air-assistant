@@ -12,7 +12,7 @@
  *   windows: { outdoor: Win | null, worst: Win | null }
  * }} Air
  * @typedef {{
- *   source: 'gemini' | 'fallback', air: Air,
+ *   source: 'bedrock' | 'gemini' | 'fallback', air: Air,
  *   metrics: {
  *     indoor: { outdoorPm25: number, closedNoPurifier: number, withPurifier: number, purifierCadr: number },
  *     commute: { mode: string, weeklyKgCo2Saved: number, yearlyKgCo2Saved: number }[],
@@ -319,7 +319,7 @@ function buildImpact(m) {
 /** @param {PlanResponse} r */
 function renderPlan(r) {
   const { plan } = r;
-  const badge = r.source === 'gemini' ? 'AI-written · numbers computed from live CAMS data' : 'Offline rule-based plan';
+  const badge = r.source === 'fallback' ? 'Offline rule-based plan' : `AI-written by ${r.source === 'bedrock' ? 'Amazon Bedrock' : 'Google Gemini'} · numbers computed from live CAMS data`;
   const frag = document.createDocumentFragment();
   frag.append(
     el('span', { class: 'badge' }, badge),

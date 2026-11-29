@@ -16,7 +16,11 @@ Please do not open a public issue. Open a private GitHub security advisory on th
 - 4 KB request body cap
 - Per-IP token-bucket rate limiting on AI endpoints
 - Static files served from an in-memory allowlist, so filesystem path traversal is not possible
-- All AI calls are server-side. The Gemini key is sent in a request header, never in a URL. On Cloud Run, Vertex AI uses the service account, so no key is kept in the environment
+- All AI calls are server-side. The Gemini key is sent in a request header, never in a URL. The optional Vertex AI backend (only when `VERTEX_PROJECT` is set, on Google Cloud Run) uses the service account, so no key is kept in the environment
+- Bedrock is called through the Lambda's IAM execution role; no long-lived AWS access keys are deployed or stored in code or environment variables
+- Least-privilege IAM policy scoped to one model: CloudWatch Logs, plus `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream` on the Nova 2 Lite foundation model and its global inference profile only
+- Lambda environment variables, including the Gemini key, are encrypted at rest with KMS
+- The Lambda Function URL is HTTPS-only
 - Prompt-injection defence: user free text is length-limited, delimited, and declared as data in the system instruction
 - AI output is never rendered as HTML (DOM `textContent` only) and is schema-validated before use
 - Upstream fetches have timeouts

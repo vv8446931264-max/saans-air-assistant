@@ -14,9 +14,11 @@
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"src/**\" \"test/**/*.test.ts\"",
     "lint": "eslint .",
     "typecheck": "tsc",
-    "build:vercel": "node scripts/build-vercel.mjs"
+    "build:vercel": "node scripts/build-vercel.mjs",
+    "deploy:aws": "node scripts/deploy-aws.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-bedrock-runtime": "^3.1179.0",
     "zod": "^4.1.0"
   },
   "devDependencies": {
