@@ -44,6 +44,7 @@ async function loadAir(lat, lon, name) {
   try {
     const air = /** @type {Air} */ (await fetchJson(`/api/air?lat=${lat}&lon=${lon}`, { signal: controller.signal }));
     renderAir(air, name);
+    setStatus(`Air quality updated for ${name}`);
   } catch (err) {
     if (!controller.signal.aborted) showError(messageOf(err, "Could not load air quality."));
   } finally {
@@ -68,6 +69,7 @@ async function onSearch(e) {
     renderPlaces(results, (p, label) => {
       $("geo-results").replaceChildren();
       setStatus(`Selected ${label}.`);
+      $("air-h").focus();
       void loadAir(p.lat, p.lon, p.name);
     });
     setStatus(
@@ -124,7 +126,6 @@ async function onPlan(e) {
   try {
     const body = buildBody(new FormData(/** @type {HTMLFormElement} */ (e.currentTarget)), place);
     const data = /** @type {PlanResponse} */ (await fetchJson("/api/plan", postJson(body)));
-    document.documentElement.lang = body.language;
     renderPlan(data, body.language);
     $("plan-h").focus();
   } catch (err) {
@@ -167,6 +168,13 @@ async function onAsk(e) {
 $("search-form").addEventListener("submit", (e) => {
   void onSearch(e);
 });
+for (const chip of document.querySelectorAll("[data-q]")) {
+  chip.addEventListener("click", () => {
+    const box = /** @type {HTMLTextAreaElement} */ ($("question"));
+    box.value = chip.textContent;
+    box.focus();
+  });
+}
 $("geo-btn").addEventListener("click", onGeolocate);
 $("profile-form").addEventListener("submit", (e) => {
   void onPlan(e);

@@ -14,16 +14,16 @@ Saans does the least work it can per request and pays its fixed costs once. Stat
 
 ## Caches
 
-The air, geocoding and plan caches are [`createCache`](src/cache.ts) instances: they store the **promise**, so concurrent requests for the same key share one upstream call, and a rejected promise is evicted so a failure is never served from cache. At the size cap the oldest entry is evicted first.
+The air, geocoding and plan caches are [`createCache`](src/cache.ts) instances: they store the **promise**, so concurrent requests for the same key share one upstream call, and a rejected promise is evicted so a failure is never served from cache. At the size cap the least recently used entry is evicted: a hit re-inserts the key into the `Map`, so insertion order tracks recency.
 
-| Cache                  | Key                                                        | Lifetime                            | Max entries                        | Code                                   |
-| ---------------------- | ---------------------------------------------------------- | ----------------------------------- | ---------------------------------- | -------------------------------------- |
-| Air reports            | Snapped `lat,lon` (two decimals, about 1.1 km)             | 10 minutes                          | 500                                | [src/air.ts](src/air.ts)               |
-| Geocoding results      | Lower-cased query                                          | 24 hours                            | 500                                | [src/air.ts](src/air.ts)               |
-| AI plans               | Location, observation time, language and household profile | 30 minutes                          | 200                                | [src/plan.ts](src/plan.ts)             |
-| Vertex AI access token | Single slot                                                | Until 60 s before the token expires | 1                                  | [src/llm/gemini.ts](src/llm/gemini.ts) |
-| Static assets          | Route                                                      | Process lifetime (built at boot)    | Every servable file in `public/`   | [src/static.ts](src/static.ts)         |
-| Rate-limit buckets     | Client IP                                                  | Refills at 6 tokens a minute        | 10,000 keys (oldest dropped first) | [src/ratelimit.ts](src/ratelimit.ts)   |
+| Cache                  | Key                                                        | Lifetime                                        | Max entries                        | Code                                   |
+| ---------------------- | ---------------------------------------------------------- | ----------------------------------------------- | ---------------------------------- | -------------------------------------- |
+| Air reports            | Snapped `lat,lon` (two decimals, about 1.1 km)             | 10 minutes                                      | 500                                | [src/air.ts](src/air.ts)               |
+| Geocoding results      | Lower-cased query                                          | 24 hours                                        | 500                                | [src/air.ts](src/air.ts)               |
+| AI plans               | Location, observation time, language and household profile | 30 minutes                                      | 200                                | [src/plan.ts](src/plan.ts)             |
+| Vertex AI access token | Single slot                                                | Until 60 s before the token expires             | 1                                  | [src/llm/gemini.ts](src/llm/gemini.ts) |
+| Static assets          | Route                                                      | Process lifetime (built at boot)                | Every servable file in `public/`   | [src/static.ts](src/static.ts)         |
+| Rate-limit buckets     | Client IP                                                  | AI limiter: 6 tokens a minute; read limiter: 60 | 10,000 keys (oldest dropped first) | [src/ratelimit.ts](src/ratelimit.ts)   |
 
 Only successful, schema-valid AI plans enter the plan cache. A rule-based fallback is served without being cached, so the next request tries the model again.
 
@@ -36,7 +36,7 @@ HTTP caching headers complement the server caches: geocoding is `public, max-age
 - **Coordinate snapping:** `snap()` rounds to two decimals before the cache lookup and before any upstream call, so everyone in the same ~1.1 km cell shares one entry. Geocoding results are snapped the same way.
 - **Timeouts everywhere:** 8 s for Open-Meteo, 25 s for model calls, 3 s for the Vertex AI metadata token, and a 60 s `requestTimeout` on the Node server.
 - **Bounded retries:** Gemini retries only `429`, `500`, `502`, `503` and `504`, at most twice, after 400 ms and then 800 ms. Any other status fails over at once, and the failed response body is cancelled to release the connection ([src/llm/gemini.ts](src/llm/gemini.ts)). The Bedrock client is limited to two attempts.
-- **Lazy SDK client:** the `BedrockRuntimeClient` is constructed on first use (`client ??= ...`), so a process that never calls Bedrock never builds one ([src/llm/bedrock.ts](src/llm/bedrock.ts)).
+- **Lazy Bedrock SDK:** `@aws-sdk/client-bedrock-runtime` is loaded with a dynamic `import()` on the first Bedrock call and cached, and the `BedrockRuntimeClient` is constructed on first use (`client ??= ...`), so a process that never calls Bedrock neither loads the SDK nor builds a client ([src/llm/bedrock.ts](src/llm/bedrock.ts)).
 
 ## Computation
 

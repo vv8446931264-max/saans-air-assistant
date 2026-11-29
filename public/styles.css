@@ -320,7 +320,7 @@ summary {
 }
 .chart text {
   fill: var(--muted);
-  font-size: 8px;
+  font-size: 11px;
 }
 .chart line {
   stroke: var(--line);
@@ -391,6 +391,27 @@ summary {
 }
 .answer:empty {
   display: none;
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.chip-btn {
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--ink);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  border-radius: 2rem;
+  padding: 0.4rem 0.9rem;
+  min-height: 2.75rem;
+  cursor: pointer;
 }
 .vh {
   position: absolute;
@@ -476,4 +497,8 @@ summary {
   .error {
     border: 2px solid CanvasText;
   }
+}
+.aqi-cap {
+  font-size: 1rem;
+  font-weight: 600;
 }

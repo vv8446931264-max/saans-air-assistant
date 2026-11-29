@@ -16,7 +16,7 @@
  * @typedef {{
  *   source: Source, air: Air,
  *   metrics: {
- *     indoor: { outdoorPm25: number, closedNoPurifier: number, withPurifier: number, purifierCadr: number },
+ *     indoor: { outdoorPm25: number, closedNoPurifier: number, windowsOpen: number, withPurifier: number, purifierCadr: number },
  *     commute: { mode: string, weeklyKgCo2Saved: number, yearlyKgCo2Saved: number }[],
  *     currentCommuteWeeklyKgCo2: number },
  *   plan: {

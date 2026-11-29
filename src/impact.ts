@@ -1,4 +1,4 @@
-/** Deterministic "direct impact" maths. Gemini explains these numbers; it never invents them. */
+/** Deterministic "direct impact" maths. The AI model explains these numbers; it never invents them. */
 import { round1 } from "./aqi.ts";
 
 export const COMMUTE_MODES = ["car", "two_wheeler", "auto", "bus", "metro", "bicycle", "walk", "wfh"] as const;

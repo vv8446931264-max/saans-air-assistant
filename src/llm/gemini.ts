@@ -3,6 +3,7 @@
  *  - Vertex AI when VERTEX_PROJECT is set: OAuth token from the Cloud Run metadata server (no key anywhere).
  *  - Google AI Studio otherwise: GEMINI_API_KEY sent in a header, never in the URL.
  */
+import { z } from "zod";
 import { config } from "../config.ts";
 import {
   DEFAULT_TEMPERATURE,
@@ -19,6 +20,9 @@ const TRANSIENT = new Set([429, 500, 502, 503, 504]);
 
 export const enabled = Boolean(VERTEX_PROJECT || GEMINI_API_KEY);
 
+/** The metadata server's token response; other fields are ignored. */
+const tokenSchema = z.object({ access_token: z.string().min(1), expires_in: z.number() });
+
 let token: { value: string; expires: number } | null = null;
 
 /** Fetches (and caches until shortly before expiry) an OAuth token for the Cloud Run service account. */
@@ -29,7 +33,9 @@ async function vertexToken(): Promise<string> {
     { headers: { "Metadata-Flavor": "Google" }, signal: AbortSignal.timeout(3_000) },
   );
   if (!res.ok) throw new LlmError(`Metadata token request failed (${res.status})`);
-  const { access_token, expires_in } = (await res.json()) as { access_token: string; expires_in: number };
+  const parsed = tokenSchema.safeParse(await res.json());
+  if (!parsed.success) throw new LlmError("Metadata token response had an unexpected shape");
+  const { access_token, expires_in } = parsed.data;
   token = { value: access_token, expires: Date.now() + (expires_in - 60) * 1000 };
   return access_token;
 }
@@ -83,8 +89,27 @@ async function post(method: Method, prompt: Prompt): Promise<Response> {
   }
 }
 
-interface GeminiChunk {
-  candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
+/** One generateContent response or SSE event; unknown fields (usage metadata etc.) are ignored. */
+const chunkSchema = z.object({
+  candidates: z
+    .array(
+      z.object({
+        content: z
+          .object({
+            parts: z.array(z.object({ text: z.string().optional(), thought: z.boolean().optional() })).optional(),
+          })
+          .optional(),
+      }),
+    )
+    .optional(),
+});
+type GeminiChunk = z.infer<typeof chunkSchema>;
+
+/** Validates untrusted provider JSON as a chunk. @throws {LlmError} On a shape mismatch. */
+function parseChunk(raw: unknown): GeminiChunk {
+  const parsed = chunkSchema.safeParse(raw);
+  if (!parsed.success) throw new LlmError("Gemini returned an unexpected response shape");
+  return parsed.data;
 }
 
 /** Joins the visible text parts of a response chunk, skipping internal "thought" parts. */
@@ -97,7 +122,7 @@ const textOf = (chunk: GeminiChunk): string =>
 /** One-shot generation constrained to `jsonSchema`; returns the parsed (still unvalidated) JSON. */
 export async function generateJson(prompt: StructuredPrompt): Promise<unknown> {
   const res = await post("generateContent", prompt);
-  const text = textOf((await res.json()) as GeminiChunk);
+  const text = textOf(parseChunk(await res.json()));
   try {
     return JSON.parse(text);
   } catch {
@@ -119,7 +144,7 @@ export async function* streamText(prompt: Prompt): AsyncGenerator<string> {
     buffer = done ? "" : (lines.pop() ?? ""); // keep a partial line for the next chunk; flush everything at the end
     for (const line of lines) {
       if (!line.startsWith("data:")) continue;
-      const text = textOf(JSON.parse(line.slice(5)) as GeminiChunk);
+      const text = textOf(parseChunk(JSON.parse(line.slice(5))));
       if (text) yield text;
     }
   }

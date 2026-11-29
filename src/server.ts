@@ -8,18 +8,23 @@ import { askStream, generatePlan } from "./plan.ts";
 import { createRateLimiter } from "./ratelimit.ts";
 import { askRequest, coordsQuery, geocodeQuery, planRequest } from "./schemas.ts";
 import { loadAssets, serveAsset } from "./static.ts";
+import { writeCapped } from "./stream.ts";
 
 const assets = loadAssets(new URL("../public/", import.meta.url));
 
 /** AI endpoints are the expensive ones: burst of 10, then 6 calls per minute per client IP. */
 const aiLimiter = createRateLimiter(10, 6);
 
+/** Read endpoints are cheap (cached, keyless upstreams) so their limiter is looser: burst of 60, then 60 a minute. */
+const readLimiter = createRateLimiter(60, 60);
+
 /**
- * Spends one AI request from the caller's quota.
+ * Spends one request from the caller's quota.
+ * @param limiter The AI limiter for plan/ask, the looser read limiter for geocode/air.
  * @throws {HttpError} 429 once the client's bucket is empty.
  */
-function requireQuota(req: IncomingMessage): void {
-  if (!aiLimiter(clientIp(req))) throw new HttpError(429, "Too many requests — please wait a minute and try again.");
+function requireQuota(req: IncomingMessage, limiter = aiLimiter): void {
+  if (!limiter(clientIp(req))) throw new HttpError(429, "Too many requests — please wait a minute and try again.");
 }
 
 /** A route handler: synchronous, or a promise that settles once the response has been sent. */
@@ -32,11 +37,13 @@ const routes: Readonly<Record<string, Handler>> = {
 
   "GET /api/geocode": async (req, res, url) => {
     const { q } = validate(geocodeQuery, Object.fromEntries(url.searchParams));
+    requireQuota(req, readLimiter);
     sendJson(req, res, { status: 200, body: { results: await geocode(q) }, cache: "public, max-age=86400" });
   },
 
   "GET /api/air": async (req, res, url) => {
     const { lat, lon } = validate(coordsQuery, Object.fromEntries(url.searchParams));
+    requireQuota(req, readLimiter);
     sendJson(req, res, { status: 200, body: await getAir(lat, lon), cache: "private, max-age=300" });
   },
 
@@ -56,14 +63,29 @@ const routes: Readonly<Record<string, Handler>> = {
       "cache-control": "no-store",
       "x-accel-buffering": "no",
     });
-    if (!first.done) res.write(first.value);
-    for await (const text of stream) {
-      if (res.destroyed) break; // client went away: stop pulling tokens
-      res.write(text);
-    }
-    res.end();
+    await writeCapped(res, first, stream);
   },
 };
+
+/** Methods each API path accepts, derived from the route table, for 405 `Allow` headers. */
+const allowedMethods = new Map<string, string[]>();
+for (const key of Object.keys(routes)) {
+  const [method = "", path = ""] = key.split(" ");
+  allowedMethods.set(path, [...(allowedMethods.get(path) ?? []), method]);
+}
+
+/**
+ * Finds the handler for a request.
+ * @throws {HttpError} 405 (with an `Allow` header) for a known path with the wrong method, else 404.
+ */
+function resolveRoute(req: IncomingMessage, res: ServerResponse, url: URL): Handler {
+  const route = routes[`${req.method} ${url.pathname}`];
+  if (route) return route;
+  const allow = allowedMethods.get(url.pathname);
+  if (!allow) throw new HttpError(404, "Not found");
+  res.setHeader("allow", allow.join(", "));
+  throw new HttpError(405, "Method not allowed");
+}
 
 /** Maps an unexpected failure to a generic 502 message; details go to the logs only. */
 function upstreamMessage(error: unknown): string {
@@ -83,9 +105,7 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
       serveAsset(req, res, asset);
       return;
     }
-    const route = routes[`${req.method} ${url.pathname}`];
-    if (!route) throw new HttpError(404, "Not found");
-    await route(req, res, url);
+    await resolveRoute(req, res, url)(req, res, url);
   } catch (error) {
     if (res.headersSent) {
       res.end();
@@ -107,8 +127,10 @@ export async function handle(req: IncomingMessage, res: ServerResponse): Promise
  * @returns The server; it is accepting connections once it emits `listening`.
  */
 export function start(port: number): Server {
-  const server = createServer((req, res) => void handle(req, res));
+  const server = createServer({ maxHeaderSize: 16_384 }, (req, res) => void handle(req, res));
   server.requestTimeout = 60_000;
+  server.headersTimeout = 15_000;
+  server.keepAliveTimeout = 5_000;
   server.listen(port, () => {
     log.info("server listening", { port });
   });

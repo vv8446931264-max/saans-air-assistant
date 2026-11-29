@@ -3,7 +3,7 @@
  * execution role, so no key exists anywhere. Structured output is a forced tool call whose input
  * schema is our Zod-derived JSON Schema.
  */
-import { BedrockRuntimeClient, ConverseCommand, ConverseStreamCommand } from "@aws-sdk/client-bedrock-runtime";
+import type { BedrockRuntimeClient } from "@aws-sdk/client-bedrock-runtime";
 import type { DocumentType } from "@smithy/types";
 import { config } from "../config.ts";
 import {
@@ -22,8 +22,16 @@ export const enabled = Boolean(MODEL);
 
 let client: BedrockRuntimeClient | null = null;
 
+let sdk: Promise<typeof import("@aws-sdk/client-bedrock-runtime")> | null = null;
+
+/** The AWS SDK module, imported on first use and cached, so cold starts without Bedrock never evaluate it. */
+const loadSdk = () => (sdk ??= import("@aws-sdk/client-bedrock-runtime"));
+
 /** Lazily created so cold starts without Bedrock never pay for SDK setup. Region comes from AWS_REGION. */
-const bedrock = (): BedrockRuntimeClient => (client ??= new BedrockRuntimeClient({ maxAttempts: 2 }));
+async function bedrock(): Promise<BedrockRuntimeClient> {
+  const { BedrockRuntimeClient: Client } = await loadSdk();
+  return (client ??= new Client({ maxAttempts: 2 }));
+}
 
 /** Fields common to Converse and ConverseStream requests. */
 const request = ({ system, user, temperature = DEFAULT_TEMPERATURE }: Prompt) => ({
@@ -39,7 +47,10 @@ const request = ({ system, user, temperature = DEFAULT_TEMPERATURE }: Prompt) =>
  * @throws {LlmError} When the model answers without the tool call.
  */
 export async function generateJson(prompt: StructuredPrompt): Promise<unknown> {
-  const res = await bedrock().send(
+  const { ConverseCommand } = await loadSdk();
+  const res = await (
+    await bedrock()
+  ).send(
     new ConverseCommand({
       ...request(prompt),
       toolConfig: {
@@ -64,7 +75,10 @@ export async function generateJson(prompt: StructuredPrompt): Promise<unknown> {
 
 /** Streams plain-text deltas from ConverseStream. */
 export async function* streamText(prompt: Prompt): AsyncGenerator<string> {
-  const res = await bedrock().send(new ConverseStreamCommand(request(prompt)), {
+  const { ConverseStreamCommand } = await loadSdk();
+  const res = await (
+    await bedrock()
+  ).send(new ConverseStreamCommand(request(prompt)), {
     abortSignal: AbortSignal.timeout(MODEL_TIMEOUT_MS),
   });
   for await (const event of res.stream ?? []) {

@@ -128,6 +128,39 @@ describe("fallbackPlan", () => {
     assert.match(alert, /children, elderly, respiratory, pregnant/);
   });
 
+  it("adds one routine step per activity inside the clean window", () => {
+    const active = profile({ activities: ["morning_walk", "cycling"] });
+    const routine = fallbackPlan(air, active, computeMetrics(air, active)).routine;
+    const steps = routine.filter((r) => /^Schedule your/.test(r.action));
+    assert.equal(steps.length, 2);
+    assert.ok(steps.every((r) => r.time === "12:00"));
+    assert.doesNotThrow(() => aiPlanSchema.parse(fallbackPlan(air, active, computeMetrics(air, active))));
+  });
+
+  it("suggests cooking and heating fuel swaps only for polluting fuels", () => {
+    const smoky = profile({ home: { roomM2: 12, purifierCadr: 0, cooking: "biomass", heating: "coal_wood" } });
+    const { alternatives } = fallbackPlan(air, smoky, computeMetrics(air, smoky));
+    assert.ok(alternatives.some((a) => /LPG, PNG or induction/.test(a.swap)));
+    assert.ok(alternatives.some((a) => /coal, wood or kerosene/.test(a.swap)));
+    assert.ok(alternatives.some((a) => /burn/i.test(a.swap)));
+    assert.ok(alternatives.length <= 5);
+    const clean = fallbackPlan(air, p, metrics).alternatives;
+    assert.ok(!clean.some((a) => /LPG, PNG|coal, wood/.test(a.swap)));
+    const kerosene = profile({ home: { roomM2: 12, purifierCadr: 0, cooking: "lpg", heating: "kerosene" } });
+    assert.ok(
+      fallbackPlan(air, kerosene, computeMetrics(air, kerosene)).alternatives.some((a) => /kerosene/.test(a.swap)),
+    );
+  });
+
+  it("phrases the purifier hack conditionally when the household has none", () => {
+    const none = profile({ home: { roomM2: 12, purifierCadr: 0, cooking: "lpg", heating: "none" } });
+    const hacks = fallbackPlan(air, none, computeMetrics(air, none)).indoorHacks;
+    assert.ok(hacks.some((h) => /If you buy or build one \(a DIY box fan \+ MERV-13 filter works too\)/.test(h.how)));
+    const owned = profile({ home: { roomM2: 12, purifierCadr: 300, cooking: "lpg", heating: "none" } });
+    const ownedHacks = fallbackPlan(air, owned, computeMetrics(air, owned)).indoorHacks;
+    assert.ok(!ownedHacks.some((h) => /If you buy or build/.test(h.how)));
+  });
+
   it("lists commute swaps with their quantified saving", () => {
     const { alternatives } = fallbackPlan(air, p, metrics);
     assert.ok(alternatives.some((a) => /metro/.test(a.swap) && /14\.4 kg/.test(a.impact)));

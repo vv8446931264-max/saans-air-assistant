@@ -24,10 +24,18 @@ const STANDARD_HACKS: AiPlan["indoorHacks"] = [
 
 const MAX_ALTERNATIVES = 5;
 
+const ACTIVITY_LABELS: Record<Profile["activities"][number], string> = {
+  morning_walk: "morning walk",
+  school_run: "school run",
+  outdoor_sports: "outdoor sports",
+  evening_market: "market trip",
+  cycling: "cycling",
+};
+
 /** "2026-11-30T14:00" → "14:00" */
 const clock = (isoMinute: string): string => isoMinute.slice(11, 16);
 
-function buildRoutine(air: AirReport, metrics: Metrics): AiPlan["routine"] {
+function buildRoutine(air: AirReport, metrics: Metrics, profile: Profile): AiPlan["routine"] {
   const { current, windows } = air;
   const { indoor } = metrics;
   const routine: AiPlan["routine"] = [
@@ -43,8 +51,16 @@ function buildRoutine(air: AirReport, metrics: Metrics): AiPlan["routine"] {
     },
   ];
   if (windows.outdoor) {
+    const time = clock(windows.outdoor.start);
+    for (const activity of profile.activities) {
+      routine.push({
+        time,
+        action: `Schedule your ${ACTIVITY_LABELS[activity]} in this window.`,
+        why: "Pollution is lowest now, so exertion inhales the fewest particles.",
+      });
+    }
     routine.push({
-      time: clock(windows.outdoor.start),
+      time,
       action: "Do outdoor activities and air the house now.",
       why: `Cleanest stretch of the day (avg ${windows.outdoor.avgPm25} µg/m³).`,
     });
@@ -59,7 +75,25 @@ function buildRoutine(air: AirReport, metrics: Metrics): AiPlan["routine"] {
   return routine.sort((a, b) => a.time.localeCompare(b.time));
 }
 
-function buildAlternatives(metrics: Metrics): AiPlan["alternatives"] {
+/** Fuel swaps for the household's cooking and heating, when it uses a polluting fuel. */
+function buildFuelSwaps({ home }: Profile): AiPlan["alternatives"] {
+  const swaps: AiPlan["alternatives"] = [];
+  if (home.cooking === "biomass") {
+    swaps.push({
+      swap: "Cook on LPG, PNG or induction",
+      impact: "Wood and dung fires are a top source of indoor PM2.5; clean fuel can cut kitchen exposure sharply.",
+    });
+  }
+  if (home.heating === "coal_wood" || home.heating === "kerosene") {
+    swaps.push({
+      swap: "Heat with electric or gas instead of coal, wood or kerosene",
+      impact: "Burning solid fuel indoors fills the room with fine particles and carbon monoxide.",
+    });
+  }
+  return swaps;
+}
+
+function buildAlternatives(metrics: Metrics, profile: Profile): AiPlan["alternatives"] {
   const commuteSwaps = metrics.commute.map((swap) => ({
     swap: `Commute by ${swap.mode.replace("_", "-")}`,
     impact: `Saves ${swap.weeklyKgCo2Saved} kg CO2 a week (${swap.yearlyKgCo2Saved} kg a year) and cuts exhaust on your route.`,
@@ -68,7 +102,7 @@ function buildAlternatives(metrics: Metrics): AiPlan["alternatives"] {
     swap: "Never burn leaves or rubbish",
     impact: "Open burning is a major winter PM2.5 source in Indian cities; report it to your municipal helpline.",
   };
-  return [...commuteSwaps, community].slice(0, MAX_ALTERNATIVES);
+  return [...buildFuelSwaps(profile), ...commuteSwaps].slice(0, MAX_ALTERNATIVES - 1).concat(community);
 }
 
 function buildAlerts(profile: Profile): string[] {
@@ -94,16 +128,19 @@ export function fallbackPlan(air: AirReport, profile: Profile, metrics: Metrics)
   return {
     headline: `${category.label} air (AQI ${current.usAqi}) — ${category.advice}`,
     summary: `PM2.5 is ${current.pm25} µg/m³, roughly ${cigarettesPerDay} cigarettes a day for anyone breathing it.${trap}`,
-    routine: buildRoutine(air, metrics),
+    routine: buildRoutine(air, metrics, profile),
     indoorHacks: [
       ...STANDARD_HACKS,
       {
         title: "Purify one room well",
-        how: `Run a ${indoor.purifierCadr} m³/h HEPA purifier in a closed ${indoor.roomM3} m³ room.`,
+        how:
+          profile.home.purifierCadr > 0
+            ? `Run a ${indoor.purifierCadr} m³/h HEPA purifier in a closed ${indoor.roomM3} m³ room.`
+            : `If you buy or build one (a DIY box fan + MERV-13 filter works too), run a ${indoor.purifierCadr} m³/h purifier in a closed ${indoor.roomM3} m³ room.`,
         impact: `Indoor PM2.5 drops from ~${indoor.closedNoPurifier} to ~${indoor.withPurifier} µg/m³.`,
       },
     ],
-    alternatives: buildAlternatives(metrics),
+    alternatives: buildAlternatives(metrics, profile),
     alerts: buildAlerts(profile),
   };
 }

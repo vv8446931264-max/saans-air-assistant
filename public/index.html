@@ -6,7 +6,7 @@
     <title>Saans — Urban Air Quality Assistant</title>
     <meta
       name="description"
-      content="Live air quality, clean-air windows and a personalised low-emission routine for your household, powered by CAMS data and Gemini."
+      content="Live air quality, clean-air windows and a personalised low-emission routine for your household, powered by CAMS data and AI by Amazon Bedrock (Nova) with Google Gemini failover."
     />
     <meta name="theme-color" content="#0f5c5c" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -62,8 +62,8 @@
         <ul id="geo-results" class="results" aria-label="Search results"></ul>
       </section>
 
-      <section id="air" class="card" aria-labelledby="air-h" aria-live="polite" aria-busy="true">
-        <h2 id="air-h">2. Air right now</h2>
+      <section id="air" class="card" aria-labelledby="air-h" aria-busy="true">
+        <h2 id="air-h" tabindex="-1">2. Air right now</h2>
         <div id="air-body"><p class="muted">Loading air quality…</p></div>
       </section>
 
@@ -236,7 +236,7 @@
         </form>
       </section>
 
-      <section id="plan" class="card" aria-labelledby="plan-h" aria-live="polite" aria-busy="false" hidden>
+      <section id="plan" class="card" aria-labelledby="plan-h" aria-busy="false" hidden>
         <h2 id="plan-h" tabindex="-1">4. Your plan</h2>
         <div id="plan-body"></div>
       </section>
@@ -244,6 +244,11 @@
       <section class="card" aria-labelledby="ask-h">
         <h2 id="ask-h">5. Ask Saans</h2>
         <form id="ask-form" class="stack">
+          <div class="chips" role="group" aria-label="Quick questions">
+            <button type="button" class="chip-btn" data-q>How much does a purifier help in my room?</button>
+            <button type="button" class="chip-btn" data-q>What if I switch my commute to metro?</button>
+            <button type="button" class="chip-btn" data-q>Is it safe for my kids to play outside today?</button>
+          </div>
           <div class="field">
             <label for="question">Your question (max 500 characters)</label>
             <textarea
@@ -262,7 +267,7 @@
       </section>
     </main>
     <footer class="site-footer">
-      <p>Air quality: Open-Meteo / Copernicus CAMS · AI: Google Gemini</p>
+      <p>Air quality: Open-Meteo / Copernicus CAMS · AI: Amazon Bedrock (Nova) with Google Gemini failover</p>
       <p>For information only. This is not medical advice; consult a doctor for health concerns.</p>
     </footer>
   </body>

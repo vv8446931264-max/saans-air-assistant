@@ -77,6 +77,7 @@ const USAGE_EVENT = 'data: {"usageMetadata":{"totalTokenCount":42}}\n\n';
 const BREAK_STREAM = "break the stream";
 /** A question containing this phrase makes the Gemini mock answer 400 before any text. */
 const FAIL_MODEL = "fail the model";
+const LONG_STREAM = "stream a very long answer";
 
 /** An SSE response with one text event per chunk, between raw `lead` and `trail` events. */
 function sseResponse(chunks: string[], { lead = "", trail = "" } = {}): Response {
@@ -110,6 +111,7 @@ async function fakeFetch(input: string | URL | Request, init?: RequestInit): Pro
       if (!url.pathname.endsWith(":streamGenerateContent")) {
         return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(aiPlan()) }] } }] });
       }
+      if (sent.includes(LONG_STREAM)) return sseResponse(Array<string>(10).fill("x".repeat(1_000)));
       return sent.includes(BREAK_STREAM)
         ? sseResponse(SSE_CHUNKS.slice(0, 1), { trail: "data: {not json\n\n" })
         : sseResponse(SSE_CHUNKS, { lead: THOUGHT_EVENT, trail: USAGE_EVENT });
@@ -203,7 +205,9 @@ describe("static assets and security headers", () => {
     assert.match(csp, /frame-ancestors 'none'/);
     assert.match(csp, /object-src 'none'/);
     assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval/);
-    assert.match(String(res.headers["strict-transport-security"]), /max-age=\d+/);
+    assert.match(String(res.headers["strict-transport-security"]), /max-age=63072000; includeSubDomains; preload/);
+    assert.match(csp, /upgrade-insecure-requests/);
+    assert.equal(res.headers["cross-origin-resource-policy"], "same-origin");
     assert.equal(res.headers["x-content-type-options"], "nosniff");
     assert.equal(res.headers["x-frame-options"], "DENY");
     assert.equal(res.headers["referrer-policy"], "strict-origin-when-cross-origin");
@@ -268,9 +272,9 @@ describe("static assets and security headers", () => {
     }
   });
 
-  it("rejects unsupported methods on API routes", async () => {
-    assert.equal((await send("DELETE", "/api/health")).status, 404);
-    assert.equal((await send("GET", "/api/plan")).status, 404);
+  it("rejects unsupported methods with 405 on API routes", async () => {
+    assert.equal((await send("DELETE", "/api/health")).status, 405);
+    assert.equal((await send("GET", "/api/plan")).status, 405);
   });
 });
 
@@ -456,6 +460,24 @@ describe("POST /api/plan", () => {
   });
 });
 
+describe("read endpoints and routing", () => {
+  it("rate-limits a burst of GETs from one client", async () => {
+    const headers = { "x-forwarded-for": nextIp() };
+    const statuses: number[] = [];
+    for (let i = 0; i < 62; i++) statuses.push((await send("GET", "/api/air?lat=28.61&lon=77.21", { headers })).status);
+    assert.equal(statuses[0], 200);
+    assert.equal(statuses.at(-1), 429);
+  });
+
+  it("answers 405 with an Allow header for a known path with the wrong method", async () => {
+    const res = await send("POST", "/api/air");
+    assert.equal(res.status, 405);
+    assert.equal(res.headers["allow"], "GET");
+    assert.equal((await send("GET", "/api/plan")).headers["allow"], "POST");
+    assert.equal((await send("GET", "/api/unknown")).status, 404);
+  });
+});
+
 describe("POST /api/ask", () => {
   const askBody = (question: string) => ({ lat: 28.61, lon: 77.21, language: "en", question });
 
@@ -483,6 +505,12 @@ describe("POST /api/ask", () => {
     const [anonymous = "", personal = ""] = geminiCalls.map((call) => call.body.contents[0]?.parts[0]?.text ?? "");
     assert.doesNotMatch(anonymous, /"household"|"impactMetrics"/);
     assert.match(personal, /"household":\{.*"impactMetrics":\{/);
+  });
+
+  it("caps a runaway stream at 4,000 characters", async () => {
+    const res = await postJson("/api/ask", askBody(`Tell me everything ${LONG_STREAM}`));
+    assert.equal(res.status, 200);
+    assert.equal(res.text().length, 4_000);
   });
 
   it("maps a model failure before the first chunk to a generic 502", async () => {

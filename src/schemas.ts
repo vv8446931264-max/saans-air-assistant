@@ -1,4 +1,4 @@
-/** Every byte from the client (and from Gemini) is validated here. Strict objects reject unknown keys. */
+/** Every byte from the client (and from the AI model) is validated here. Strict objects reject unknown keys. */
 import { z } from "zod";
 import { COMMUTE_MODES } from "./impact.ts";
 
@@ -54,7 +54,7 @@ export const askRequest = z.strictObject({
   profile: profileSchema.optional(),
 });
 
-/** Shape Gemini must return. Also sent to Gemini as `responseJsonSchema` for constrained decoding. */
+/** Shape the model must return (Bedrock tool input or Gemini JSON mode); also sent as the JSON Schema for constrained output. */
 const text = (max: number) => z.string().trim().min(1).max(max);
 export const aiPlanSchema = z.object({
   headline: text(200),

@@ -2,7 +2,7 @@
 
 Saans keeps one job per file and makes every quality rule mechanical: if a rule matters, a tool fails the build when it is broken. Application code in `src/`, `public/js/` and `scripts/` is linted with typescript-eslint's `strictTypeChecked` preset plus hard limits on file length, function length, complexity, nesting and parameter count. `tsc` type-checks everything in strict mode, including the browser JavaScript through `checkJs`. Prettier owns formatting. [test/conventions.test.ts](test/conventions.test.ts) reads the source as text and enforces the layering, logging, configuration and documentation rules that a linter cannot express. `npm run check` runs every gate locally, and the CI `quality` job runs the same gates on every push and pull request to `main`.
 
-**Current results** (`npm run check`, 29 November 2026): Prettier, ESLint and `tsc` report no problems, and `npm run test:coverage` passes **280 tests in 64 suites with 100.00 % line, 97.56 % branch and 100.00 % function coverage** (thresholds 90 %, 80 % and 90 %; details in [TESTING.md](TESTING.md#coverage)).
+**Current results** (`npm run check`, 29 November 2026): Prettier, ESLint and `tsc` report no problems, and `npm run test:coverage` passes **328 tests in 76 suites with 99.66 % line, 96.52 % branch and 100.00 % function coverage** (thresholds 90 %, 80 % and 90 %; details in [TESTING.md](TESTING.md#coverage)).
 
 ## Module map
 
@@ -17,7 +17,7 @@ Every module has one job, and the conventions test requires each file to state i
 | [src/static.ts](src/static.ts)       | Loads `public/` once at boot (hash, brotli, gzip) and serves it from memory.                                                      |
 | [src/config.ts](src/config.ts)       | Reads and validates the environment once, at startup.                                                                             |
 | [src/log.ts](src/log.ts)             | Structured JSON log lines.                                                                                                        |
-| [src/cache.ts](src/cache.ts)         | TTL cache of promises with a size cap.                                                                                            |
+| [src/cache.ts](src/cache.ts)         | TTL cache of promises with an LRU size cap.                                                                                       |
 | [src/ratelimit.ts](src/ratelimit.ts) | Per-key token bucket.                                                                                                             |
 | [src/air.ts](src/air.ts)             | Open-Meteo client: fetches, validates, derives and caches air, weather and geocoding data.                                        |
 | [src/aqi.ts](src/aqi.ts)             | Pure air-quality maths: AQI bands, smog trap, cigarette equivalence, cleanest and worst windows.                                  |
@@ -26,16 +26,17 @@ Every module has one job, and the conventions test requires each file to state i
 | [src/schemas.ts](src/schemas.ts)     | Zod schemas for every request and for the AI plan (and the plan's JSON Schema, generated from Zod).                               |
 | [src/prompts.ts](src/prompts.ts)     | System prompt and the plan and question prompt builders.                                                                          |
 | [src/fallback.ts](src/fallback.ts)   | Deterministic rule-based plan, used when no model answers.                                                                        |
+| [src/stream.ts](src/stream.ts)       | Writes a model's token stream to the response, capped at 4,000 characters and failure-tolerant.                                   |
 | [src/plan.ts](src/plan.ts)           | Orchestration: metrics, prompt, provider failover, validation, fallback, and the plan cache.                                      |
 
 ### Model providers (`src/llm/`)
 
-| Module                                   | Its one job                                                                                                   |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| [src/llm/types.ts](src/llm/types.ts)     | The provider contract (`Provider`, `Prompt`, `StructuredPrompt`), `LlmError` and the shared model limits.     |
-| [src/llm/bedrock.ts](src/llm/bedrock.ts) | Amazon Bedrock Converse client: a forced tool call for JSON, ConverseStream for text.                         |
-| [src/llm/gemini.ts](src/llm/gemini.ts)   | Gemini REST client: AI Studio key or Vertex AI token, retries on transient errors, server-sent-event parsing. |
-| [src/llm/index.ts](src/llm/index.ts)     | Builds the provider list from what is configured and runs the failover.                                       |
+| Module                                   | Its one job                                                                                                              |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| [src/llm/types.ts](src/llm/types.ts)     | The provider contract (`Provider`, `Prompt`, `StructuredPrompt`), `LlmError` and the shared model limits.                |
+| [src/llm/bedrock.ts](src/llm/bedrock.ts) | Amazon Bedrock Converse client (SDK imported lazily on first use): a forced tool call for JSON, ConverseStream for text. |
+| [src/llm/gemini.ts](src/llm/gemini.ts)   | Gemini REST client: AI Studio key or Vertex AI token, retries on transient errors, server-sent-event parsing.            |
+| [src/llm/index.ts](src/llm/index.ts)     | Builds the provider list from what is configured and runs the failover.                                                  |
 
 ### Browser (`public/js/`)
 

@@ -14,14 +14,14 @@
 
 Each judged criterion has an evidence document that maps every claim to the files that implement it and the tests, lint rules or CI steps that enforce it.
 
-| Criterion                   | Evidence                                     | What it covers                                                                                |
-| --------------------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| Code quality                | [CODE_QUALITY.md](CODE_QUALITY.md)           | Module map, provider contract, SOLID, layering rules, lint and TypeScript policy, CI gate     |
-| Security                    | [SECURITY.md](SECURITY.md)                   | Controls in place and a threat model mapping each threat to its control and test              |
-| Efficiency                  | [EFFICIENCY.md](EFFICIENCY.md)               | Request-path costs, caches, upstream and AI cost, payload and front-end sizes                 |
-| Testing                     | [TESTING.md](TESTING.md)                     | Test pyramid, what each suite proves, test doubles, coverage gates and current numbers        |
-| Accessibility               | [ACCESSIBILITY.md](ACCESSIBILITY.md)         | WCAG 2.2 AA criteria mapped to code, live regions, focus, adaptations and automated checks    |
-| Problem statement alignment | [PROBLEM_ALIGNMENT.md](PROBLEM_ALIGNMENT.md) | Each clause of the challenge mapped to a feature, with a worked example and how GenAI is used |
+| Criterion                   | Evidence                                     | What it covers                                                                                                    |
+| --------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Code quality                | [CODE_QUALITY.md](CODE_QUALITY.md)           | Module map, provider contract, SOLID, layering rules, lint and TypeScript policy, CI gate                         |
+| Security                    | [SECURITY.md](SECURITY.md)                   | Controls in place (headers, limits, timeouts, 405) and a threat model mapping each threat to its control and test |
+| Efficiency                  | [EFFICIENCY.md](EFFICIENCY.md)               | Request-path costs, caches, upstream and AI cost, payload and front-end sizes                                     |
+| Testing                     | [TESTING.md](TESTING.md)                     | Test pyramid, what each suite proves, test doubles, coverage gates and current numbers                            |
+| Accessibility               | [ACCESSIBILITY.md](ACCESSIBILITY.md)         | WCAG 2.2 AA criteria mapped to code, live regions, focus, adaptations and automated checks                        |
+| Problem statement alignment | [PROBLEM_ALIGNMENT.md](PROBLEM_ALIGNMENT.md) | Each clause of the challenge mapped to a feature, with a worked example and how GenAI is used                     |
 
 ## How Saans answers the challenge
 
@@ -139,15 +139,15 @@ Example `/api/plan` request body:
 }
 ```
 
-Errors are `{ "error": "..." }` with status 400, 404, 413, 415, 429 or 502. Validation is strict: unknown keys are rejected.
+Errors are `{ "error": "..." }` with status 400, 404, 405 (with an `Allow` header), 413, 415, 429 or 502. Validation is strict: unknown keys are rejected.
 
 ## Efficiency
 
 - No build step for local development or the container: Node 24 runs the TypeScript sources directly. Only the Lambda and Vercel bundles are built with esbuild.
-- Two runtime dependencies (`zod`, `@aws-sdk/client-bedrock-runtime`). No frontend framework.
+- Two runtime dependencies (`zod`, `@aws-sdk/client-bedrock-runtime`). The Bedrock SDK is imported lazily on first use, so a process that never calls Bedrock never loads it. No frontend framework.
 - Static assets are read once at boot, pre-compressed with brotli and gzip, and served with ETag and 304 responses.
 - JSON responses of 1 KB or more are brotli or gzip compressed.
-- Promise-sharing TTL caches: concurrent requests share one upstream call, and failures are never cached. Air data lasts 10 minutes, geocoding 24 hours, plans 30 minutes.
+- Promise-sharing TTL caches with LRU eviction: concurrent requests share one upstream call, and failures are never cached. Air data lasts 10 minutes, geocoding 24 hours, plans 30 minutes.
 - Coordinates snap to about 1 km so nearby users share a cache entry; upstream fetches run in parallel with timeouts.
 - The prompt omits the 24-hour hourly array to cut tokens.
 - Q&A stops pulling tokens from the model when the client disconnects.
@@ -157,10 +157,12 @@ Errors are `{ "error": "..." }` with status 400, 404, 413, 415, 429 or 502. Vali
 
 Summary of [SECURITY.md](SECURITY.md):
 
-- Strict Content-Security-Policy (`script-src 'self'`, no inline code), HSTS, `X-Frame-Options: DENY`, `nosniff`, Referrer-Policy and Permissions-Policy (geolocation limited to self).
+- Strict Content-Security-Policy (`script-src 'self'`, no inline code), HSTS, `X-Frame-Options: DENY`, `nosniff`, Referrer-Policy, Permissions-Policy (geolocation limited to self), and same-origin Cross-Origin-Opener and Cross-Origin-Resource policies.
 - Zod strict schemas on every body and query: unknown keys rejected, enums for profile fields, numeric ranges enforced. Configuration is validated at startup.
-- 4 KB request body cap.
-- 4 KB body cap and per-IP token-bucket rate limiting on the AI endpoints.
+- 4 KB request body cap, 16 KB header cap, and header, keep-alive and request timeouts on the server.
+- Per-IP token-bucket rate limiting: a strict limiter on the AI endpoints and a looser separate one on the read endpoints (`/api/air`, `/api/geocode`).
+- A known path with the wrong method gets `405` with an `Allow` header.
+- Streamed answers are cut off at 4,000 characters.
 - Static files come from an in-memory allowlist built at boot, so path traversal is not possible.
 - All AI calls are server-side. Bedrock authenticates with the Lambda IAM role; the Gemini key goes in a request header, never in a URL.
 - Prompt-injection defence: user text is length-limited, delimited, and declared as data in the system instruction.
@@ -173,11 +175,12 @@ Summary of [SECURITY.md](SECURITY.md):
 
 - Skip link, landmarks (`header`, `main`, `footer`, `role="search"`) and labelled controls.
 - Fieldsets with legends for each part of the household form.
-- Results in `aria-live` regions with `aria-busy` while loading. Focus moves to the generated plan.
+- Air updates are announced through a `role="status"` line and answers through an `aria-live` region, with `aria-busy` while loading. Focus moves to the generated plan heading, and to the air heading after a place is chosen.
 - AQI is never shown by colour alone: each level has a text label beside the colour swatch.
 - The 24-hour PM2.5 chart has a "Show data table" alternative.
 - Fully keyboard usable with visible focus rings; `prefers-reduced-motion` and dark mode supported; layout works at 320 px with no horizontal scroll.
-- The `lang` attribute follows the selected language.
+- `lang` is set on the AI-written plan text and the streamed answer in the selected language.
+- An axe-core audit of the rendered page reports 0 violations.
 
 ## Code quality
 
@@ -188,10 +191,10 @@ Summary of [SECURITY.md](SECURITY.md):
 
 ## Testing
 
-The suite uses Node's built-in test runner, so there are no test dependencies. The current suite has 280 tests in 64 suites, all passing, with 100.00 % line, 97.56 % branch and 100.00 % function coverage (`npm run test:coverage`, 29 November 2026). Details are in [TESTING.md](TESTING.md).
+The suite uses Node's built-in test runner, so the runner needs no dependency (the browser tests use the `jsdom` and `axe-core` dev dependencies). The current suite has 328 tests in 76 suites, all passing, with 99.66 % line, 96.52 % branch and 100.00 % function coverage (`npm run test:coverage`, 29 November 2026). Details are in [TESTING.md](TESTING.md).
 
 ```bash
-npm test                 # node --test (280 tests)
+npm test                 # node --test (328 tests)
 npm run test:coverage    # coverage gates: lines ≥ 90%, branches ≥ 80%, functions ≥ 90%
 npm run typecheck        # tsc (strict, includes scripts and checked JavaScript)
 npm run lint             # ESLint
@@ -205,7 +208,7 @@ Coverage areas:
 - LLM providers with mocked `fetch`: Bedrock forced tool call and streaming, Gemini key sent in a header with retries, and failover in both directions.
 - Plan orchestration: provider reported as `source`, plan cache, and the rule-based fallback.
 - Full HTTP server: security headers, compression, ETag, path traversal, 400 / 413 / 415 / 429 / 502 paths, streaming (including a model failure mid-answer), Open-Meteo gaps and format changes, and `start()` with its graceful `SIGTERM` shutdown.
-- Frontend unit tests in `test/frontend`: formatting helpers, the profile builder, and a static accessibility check of `index.html` (landmarks, heading order, labelled controls, noscript fallback).
+- Frontend tests in `test/frontend`: formatting helpers, the profile builder, the `fetch` and streaming client, the DOM helpers, the air, plan and chart renderers, and a static accessibility check of `index.html`. jsdom tests boot the real page (`main.js`) with a mocked `fetch` to check focus and announcements, and run an axe-core audit of the rendered page with 0 violations.
 
 ## Run locally
 

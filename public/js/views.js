@@ -40,7 +40,7 @@ function airHeadline(air, placeName) {
     el(
       "div",
       { class: "aqi-hero" },
-      el("div", { class: "aqi-num", "aria-label": `US AQI ${c.usAqi}` }, c.usAqi),
+      el("div", { class: "aqi-num" }, el("span", { class: "aqi-cap" }, "US AQI "), c.usAqi),
       el("span", { class: `chip aqi-${level}` }, el("span", { class: "swatch", "aria-hidden": "true" }), cat.label),
     ),
     el("p", {}, cat.advice),

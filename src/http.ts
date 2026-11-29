@@ -13,13 +13,14 @@ const COMPRESS_MIN_BYTES = 1_024;
 export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   "content-security-policy":
     "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; " +
-    "base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'",
-  "strict-transport-security": "max-age=63072000; includeSubDomains",
+    "base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'; upgrade-insecure-requests",
+  "strict-transport-security": "max-age=63072000; includeSubDomains; preload",
   "x-content-type-options": "nosniff",
   "x-frame-options": "DENY",
   "referrer-policy": "strict-origin-when-cross-origin",
   "permissions-policy": "geolocation=(self), camera=(), microphone=(), payment=()",
   "cross-origin-opener-policy": "same-origin",
+  "cross-origin-resource-policy": "same-origin",
 };
 
 /** An error whose message is safe to show to the client, with the HTTP status to send. */
@@ -75,7 +76,7 @@ export function sendJson(req: IncomingMessage, res: ServerResponse, reply: JsonR
   };
   const encoding = payload.length >= COMPRESS_MIN_BYTES ? encodingFor(req) : null;
   if (encoding) {
-    // ponytail: sync compression is ~0.1 ms for these <10 KB payloads; go async if responses grow.
+    // Trade-off: sync compression is ~0.1 ms for these <10 KB payloads; go async if responses grow.
     payload = encoding === "br" ? brotliCompressSync(payload) : gzipSync(payload);
     headers["content-encoding"] = encoding;
   }

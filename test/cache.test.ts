@@ -74,4 +74,17 @@ describe("createCache", () => {
     assert.equal(await cache.get("a", reload.load, 0), "A2"); // "a" was evicted
     assert.equal(reload.state.calls, 1);
   });
+
+  it("keeps a recently read key when evicting (LRU)", async () => {
+    const cache = createCache<string>(10_000, 2);
+    await cache.get("a", async () => "A", 0);
+    await cache.get("b", async () => "B", 0);
+    await cache.get("a", async () => "A2", 1); // touch "a": "b" is now least recently used
+    await cache.get("c", async () => "C", 2);
+    const kept = countingLoader("A3");
+    assert.equal(await cache.get("a", kept.load, 3), "A");
+    assert.equal(kept.state.calls, 0);
+    const evicted = countingLoader("B2");
+    assert.equal(await cache.get("b", evicted.load, 3), "B2");
+  });
 });

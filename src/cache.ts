@@ -8,9 +8,13 @@ export function createCache<V>(ttlMs: number, maxEntries = 500) {
   return {
     get(key: string, load: () => Promise<V>, now = Date.now()): Promise<V> {
       const hit = store.get(key);
-      if (hit && hit.expires > now) return hit.value;
+      if (hit && hit.expires > now) {
+        store.delete(key); // re-insert so the Map's insertion order tracks recency
+        store.set(key, hit);
+        return hit.value;
+      }
       store.delete(key);
-      // ponytail: FIFO eviction (Map keeps insertion order); switch to true LRU if hit rates matter.
+      // Trade-off: true LRU via Map insertion order (hits are re-inserted); the oldest-used key is evicted.
       if (store.size >= maxEntries) {
         const oldest = store.keys().next().value;
         if (oldest !== undefined) store.delete(oldest);
