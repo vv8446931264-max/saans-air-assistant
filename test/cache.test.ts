@@ -49,7 +49,10 @@ describe("createCache", () => {
 
   it("evicts rejected loads so the next get retries", async () => {
     const cache = createCache<string>(10_000);
-    await assert.rejects(cache.get("k", () => Promise.reject(new Error("boom")), 0), /boom/);
+    await assert.rejects(
+      cache.get("k", () => Promise.reject(new Error("boom")), 0),
+      /boom/,
+    );
     assert.equal(cache.size, 0);
     assert.equal(await cache.get("k", async () => "ok", 1), "ok");
   });

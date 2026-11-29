@@ -12,10 +12,14 @@
     "verbatimModuleSyntax": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "forceConsistentCasingInFileNames": true,
     "noFallthroughCasesInSwitch": true,
     "skipLibCheck": true,
     "allowJs": true,
     "checkJs": true
   },
-  "include": ["src", "test", "public/app.js"]
+  "include": ["src", "test", "scripts", "public/**/*.js"]
 }

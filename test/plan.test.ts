@@ -7,11 +7,17 @@ import { aiPlan, airReport, profile } from "./fixtures.ts";
 // gemini.ts reads its configuration at module load, so set the env first and import dynamically.
 process.env.GEMINI_API_KEY = "test-key";
 delete process.env.VERTEX_PROJECT;
-const { buildPlanPrompt, computeMetrics, fallbackPlan, generatePlan } = await import("../src/plan.ts");
+const { buildPlanPrompt } = await import("../src/prompts.ts");
+const { computeMetrics } = await import("../src/metrics.ts");
+const { fallbackPlan } = await import("../src/fallback.ts");
+const { generatePlan } = await import("../src/plan.ts");
 
 describe("computeMetrics", () => {
   it("combines indoor scenarios and commute swaps consistently with impact.ts", () => {
-    const p = profile({ commute: { mode: "car", km: 12, daysPerWeek: 5 }, home: { roomM2: 20, purifierCadr: 0, cooking: "lpg", heating: "none" } });
+    const p = profile({
+      commute: { mode: "car", km: 12, daysPerWeek: 5 },
+      home: { roomM2: 20, purifierCadr: 0, cooking: "lpg", heating: "none" },
+    });
     const air = airReport();
     const metrics = computeMetrics(air, p);
     const commute = commuteImpact("car", 12, 5);
@@ -96,6 +102,27 @@ describe("fallbackPlan", () => {
     assert.doesNotMatch(fallbackPlan(calm, p, computeMetrics(calm, p)).summary, /boundary layer/);
   });
 
+  it("keeps the routine sorted and valid when windows are missing", () => {
+    const noWindows = airReport({ windows: { outdoor: null, worst: null } });
+    const plan = fallbackPlan(noWindows, p, computeMetrics(noWindows, p));
+    const times = plan.routine.map((r) => r.time);
+    assert.deepEqual(times, [...times].sort());
+    assert.doesNotThrow(() => aiPlanSchema.parse(plan));
+  });
+
+  it("offers only the community alternative when there are no commute swaps", () => {
+    const wfh = profile({ commute: { mode: "wfh", km: 0, daysPerWeek: 0 } });
+    const { alternatives } = fallbackPlan(air, wfh, computeMetrics(air, wfh));
+    assert.equal(alternatives.length, 1);
+    assert.match(alternatives[0]!.swap, /burn/i);
+  });
+
+  it("alerts name every vulnerable member", () => {
+    const all = profile({ household: { children: true, elderly: true, respiratory: true, pregnant: true } });
+    const [alert] = fallbackPlan(air, all, computeMetrics(air, all)).alerts;
+    assert.match(alert!, /children, elderly, respiratory, pregnant/);
+  });
+
   it("lists commute swaps with their quantified saving", () => {
     const { alternatives } = fallbackPlan(air, p, metrics);
     assert.ok(alternatives.some((a) => /metro/.test(a.swap) && /14\.4 kg/.test(a.impact)));
@@ -169,7 +196,9 @@ describe("generatePlan (Gemini mocked)", () => {
   });
 
   it("retries transient HTTP 503 errors and uses the eventual answer", async (t) => {
-    const calls = mockFetch(t, (call) => (call === 1 ? new Response("busy", { status: 503 }) : geminiReply(JSON.stringify(aiPlan()))));
+    const calls = mockFetch(t, (call) =>
+      call === 1 ? new Response("busy", { status: 503 }) : geminiReply(JSON.stringify(aiPlan())),
+    );
     const result = await generatePlan(airReport(), uniqueProfile(), "en");
     assert.equal(calls.length, 2);
     assert.equal(result.source, "gemini");

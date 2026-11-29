@@ -10,21 +10,28 @@ delete process.env.VERTEX_PROJECT;
 process.env.AWS_REGION = "ap-south-1";
 process.env.AWS_ACCESS_KEY_ID = "AKIATESTTESTTESTTEST";
 process.env.AWS_SECRET_ACCESS_KEY = "test-secret";
-const { BedrockRuntimeClient, ConverseCommand, ConverseStreamCommand } = await import("@aws-sdk/client-bedrock-runtime");
-const bedrock = await import("../src/bedrock.ts");
-const llm = await import("../src/llm.ts");
+const { BedrockRuntimeClient, ConverseCommand, ConverseStreamCommand } =
+  await import("@aws-sdk/client-bedrock-runtime");
+const bedrock = await import("../src/llm/bedrock.ts");
+const llm = await import("../src/llm/index.ts");
 const { generatePlan } = await import("../src/plan.ts");
 
 const schema = { type: "object", properties: { answer: { type: "string" } }, required: ["answer"] };
 const prompt = { system: "be helpful", user: "hello", jsonSchema: schema };
-const toolReply = (input: unknown) => ({ output: { message: { role: "assistant", content: [{ toolUse: { toolUseId: "1", name: "submit_result", input } }] } } });
-const geminiReply = (value: unknown) => Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(value) }] } }] });
+const toolReply = (input: unknown) => ({
+  output: { message: { role: "assistant", content: [{ toolUse: { toolUseId: "1", name: "submit_result", input } }] } },
+});
+const geminiReply = (value: unknown) =>
+  Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(value) }] } }] });
 const sse = (...texts: string[]) =>
   new Response(
     new ReadableStream({
       start(controller) {
         const enc = new TextEncoder();
-        for (const text of texts) controller.enqueue(enc.encode(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] })}\n\n`));
+        for (const text of texts)
+          controller.enqueue(
+            enc.encode(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] })}\n\n`),
+          );
         controller.close();
       },
     }),
@@ -36,7 +43,8 @@ const collect = async (stream: AsyncIterable<string>) => {
 };
 const deltas = (...texts: (string | undefined)[]) =>
   (async function* () {
-    for (const text of texts) yield text === undefined ? { messageStart: { role: "assistant" } } : { contentBlockDelta: { delta: { text } } };
+    for (const text of texts)
+      yield text === undefined ? { messageStart: { role: "assistant" } } : { contentBlockDelta: { delta: { text } } };
   })();
 
 /** Replaces the SDK transport: `respond` sees every command sent to Bedrock. */

@@ -30,6 +30,11 @@ export interface CommuteSwap {
   yearlyKgCo2Saved: number;
 }
 
+/**
+ * Weekly commute emissions and up to three realistic lower-carbon swaps, largest saving first.
+ * @param km One-way distance; the round trip is counted.
+ * @example commuteImpact("car", 12, 5).swaps[0] // → { mode: "metro", weeklyKgCo2Saved: 14.4, yearlyKgCo2Saved: 691 }
+ */
 export function commuteImpact(mode: CommuteMode, km: number, daysPerWeek: number) {
   const weeklyKm = km * 2 * daysPerWeek; // round trip
   const current = KG_CO2_PER_PKM[mode] * weeklyKm;
@@ -55,10 +60,15 @@ export const INDOOR = {
   typicalCadr: 250, // m³/h, a common mid-range HEPA purifier
 } as const;
 
+/**
+ * Steady-state indoor PM2.5 (µg/m³) for one room.
+ * @param ach Air changes per hour with outdoors. @param penetration Fraction of outdoor particles that get in.
+ */
 export function indoorPm25(outdoor: number, roomM3: number, cadr: number, ach: number, penetration: number): number {
   return round1((penetration * ach * outdoor) / (ach + INDOOR.depositionPerH + cadr / roomM3));
 }
 
+/** Indoor PM2.5 for a closed room, the same room with a purifier (typical 250 m³/h if none), and windows open. */
 export function indoorScenarios(outdoorPm25: number, roomM2: number, purifierCadr: number) {
   const roomM3 = Math.round(roomM2 * INDOOR.ceilingM);
   const cadr = purifierCadr > 0 ? purifierCadr : INDOOR.typicalCadr;

@@ -1,6 +1,14 @@
 /** Live air quality + weather from Open-Meteo (Copernicus CAMS). Free, keyless, cached per ~1 km cell. */
 import { z } from "zod";
-import { categorize, cigarettesPerDay, findWindow, isDaytimeWindow, isSmogTrap, round1, type HourPoint } from "./aqi.ts";
+import {
+  categorize,
+  cigarettesPerDay,
+  findWindow,
+  isDaytimeWindow,
+  isSmogTrap,
+  round1,
+  type HourPoint,
+} from "./aqi.ts";
 import { createCache } from "./cache.ts";
 
 const UPSTREAM_TIMEOUT_MS = 8_000;
@@ -53,6 +61,11 @@ async function getJson<T>(url: string, schema: z.ZodType<T>): Promise<T> {
   return parsed.data;
 }
 
+/**
+ * Fetches current air quality, a 24-hour PM2.5 forecast and the weather that drives smog, in parallel,
+ * then derives the category, smog-trap flag, cigarette equivalence and clean/dirty windows.
+ * @throws {UpstreamError} When Open-Meteo is unreachable or returns an unexpected shape.
+ */
 export async function fetchAir(lat: number, lon: number) {
   const coords = `latitude=${lat}&longitude=${lon}&timezone=auto`;
   const [air, weather] = await Promise.all([
@@ -111,6 +124,7 @@ export const snap = (n: number): number => Math.round(n * 100) / 100;
 const airCache = createCache<AirReport>(10 * 60_000);
 const geoCache = createCache<GeoResult[]>(24 * 60 * 60_000);
 
+/** Cached {@link fetchAir} for the ~1 km cell around a point (10-minute TTL, in-flight requests shared). */
 export function getAir(lat: number, lon: number): Promise<AirReport> {
   const [la, lo] = [snap(lat), snap(lon)];
   return airCache.get(`${la},${lo}`, () => fetchAir(la, lo));
@@ -124,10 +138,14 @@ export interface GeoResult {
   lon: number;
 }
 
+/** Up to five places matching `query`, cached for 24 hours. Coordinates are snapped to ~1 km. */
 export function geocode(query: string): Promise<GeoResult[]> {
   const q = query.toLowerCase();
   return geoCache.get(q, async () => {
-    const data = await getJson(`${GEOCODE_URL}?name=${encodeURIComponent(q)}&count=5&language=en&format=json`, geocodeResponse);
+    const data = await getJson(
+      `${GEOCODE_URL}?name=${encodeURIComponent(q)}&count=5&language=en&format=json`,
+      geocodeResponse,
+    );
     return (data.results ?? []).map(({ name, admin1, country, latitude, longitude }) => ({
       name,
       admin1,

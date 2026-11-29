@@ -161,6 +161,13 @@ describe("planJsonSchema", () => {
     assert.equal(planJsonSchema.type, "object");
   });
   it("requires every top-level plan field", () => {
-    assert.deepEqual([...(planJsonSchema.required ?? [])].sort(), ["alerts", "alternatives", "headline", "indoorHacks", "routine", "summary"]);
+    assert.deepEqual([...(planJsonSchema.required ?? [])].sort(), [
+      "alerts",
+      "alternatives",
+      "headline",
+      "indoorHacks",
+      "routine",
+      "summary",
+    ]);
   });
 });

@@ -1,6 +1,6 @@
 # Saans: Urban Air Quality Assistant
 
-> *Saans* means "breath" in Hindi. Saans turns live city air data into a personalised, quantified plan for families living through winter smog.
+> _Saans_ means "breath" in Hindi. Saans turns live city air data into a personalised, quantified plan for families living through winter smog.
 
 **Live demo (AWS):** https://55qzvqnie6goa3r5cumm6qly7a0waphk.lambda-url.ap-south-1.on.aws
 
@@ -12,78 +12,103 @@
 
 ## How Saans answers the challenge
 
-| Requirement | Feature | Where in code |
-|---|---|---|
-| Severe winter smog | Live CAMS PM2.5 / US AQI from Open-Meteo; smog-trap flag when wind < 7 km/h and boundary layer < 300 m | `src/air.ts`, `src/aqi.ts` (`isSmogTrap`, `SMOG_TRAP`) |
-| Low-emission daily routines | AI plan schedules outdoor time into the cleanest 2-hour daytime window and keeps people indoors during the worst window | `src/aqi.ts` (`findWindow`, O(n) sliding window), `src/plan.ts` |
-| Indoor air quality hacks | Indoor PM2.5 estimate from a mass-balance model: C_in = P·a·C_out / (a + k + CADR/V), with and without a purifier and windows open | `src/impact.ts` (`indoorScenarios`) |
-| Sustainable alternatives | Commute swaps with kg CO2 per week and per year; cooking and heating fuel swaps | `src/impact.ts` (`commuteImpact`), `src/plan.ts` |
-| Tailored to location and lifestyle | Address search and browser geolocation; household profile (children, elderly, respiratory, pregnancy), commute, room size, purifier, cooking and heating fuel, activities; 7 languages | `src/air.ts` (`geocode`), `src/schemas.ts` (`profileSchema`), `public/index.html` |
-| Direct impact of each choice | Every number is computed by tested code; cigarette equivalence at 22 µg/m³ ≈ 1 cigarette a day (Berkeley Earth); the AI only explains | `src/aqi.ts` (`cigarettesPerDay`), `src/impact.ts` |
-| Families and communities | Vulnerable-member alerts; community actions such as not burning waste and carpools or school buses | `src/plan.ts` (`fallbackPlan`, prompt), `src/schemas.ts` |
-| Follow-up questions | "Ask Saans" answers grounded in current air data, streamed as plain text | `src/plan.ts` (`askStream`), `src/llm.ts` (`streamText`) |
+| Requirement                        | Feature                                                                                                                                                                                              | Where in code                                                                                |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Severe winter smog                 | Live CAMS PM2.5 and US AQI from Open-Meteo; smog-trap flag when wind is below 7 km/h and the boundary layer is below 300 m                                                                           | `src/air.ts`, `src/aqi.ts` (`isSmogTrap`, `SMOG_TRAP`)                                       |
+| Low-emission daily routines        | Plan schedules outdoor time into the cleanest 2-hour daytime window and keeps people indoors during the worst window                                                                                 | `src/aqi.ts` (`findWindow`, single-pass sliding window), `src/fallback.ts`, `src/prompts.ts` |
+| Indoor air quality hacks           | Indoor PM2.5 from a mass-balance model, C_in = P·a·C_out / (a + k + CADR/V), with and without a purifier and with windows open                                                                       | `src/impact.ts` (`indoorScenarios`)                                                          |
+| Sustainable alternatives           | Commute swaps with kg CO2 saved per week and per year; cooking and heating fuel advice                                                                                                               | `src/impact.ts` (`commuteImpact`), `src/metrics.ts`                                          |
+| Tailored to location and lifestyle | Place search and browser geolocation; household profile (children, older adults, respiratory conditions, pregnancy), commute, room size, purifier, cooking and heating fuel, activities; 7 languages | `src/air.ts` (`geocode`), `src/schemas.ts` (`profileSchema`), `public/index.html`            |
+| Direct impact of each choice       | Every figure is computed by tested code. Cigarette equivalence uses 22 µg/m³ ≈ 1 cigarette a day (Berkeley Earth). The AI only explains                                                              | `src/aqi.ts` (`cigarettesPerDay`), `src/impact.ts`, `src/metrics.ts`                         |
+| Families and communities           | Alerts for vulnerable members; community actions such as not burning waste and carpools or school buses                                                                                              | `src/fallback.ts`, `src/prompts.ts`, `src/schemas.ts`                                        |
+| Follow-up questions                | "Ask Saans" answers grounded in current air data, streamed as plain text                                                                                                                             | `src/plan.ts` (`askStream`), `src/llm/index.ts` (`streamText`)                               |
 
 ## AI explains, code computes
 
-Every figure a user sees (AQI, PM2.5, clean-air windows, indoor PM2.5, CO2 saved, cigarette equivalents) comes from deterministic, unit-tested TypeScript. The model receives those numbers and is told to quote them verbatim. It writes the words; it does not do the maths.
+Every figure a user sees (AQI, PM2.5, clean-air windows, indoor PM2.5, CO2 saved, cigarette equivalents)
+comes from deterministic, unit-tested TypeScript. The model receives those numbers and is told to quote
+them. It writes the words; it does not do the maths.
 
 ```
 Browser ──> POST /api/plan
               │
               ├──> Open-Meteo air + weather (cached 10 min per ~1 km cell)
               ├──> Deterministic metrics (AQI, windows, smog trap, indoor, CO2)
-              ├──> Bedrock Nova (forced tool call, JSON Schema) → failover Gemini → Zod validation
+              ├──> Bedrock (forced tool call, JSON Schema) → Gemini on failure → Zod validation
               └──> Browser renders via textContent only
                      └── if every provider fails: rule-based plan (source: "fallback")
 ```
 
-Provider failover (`src/llm.ts`) tries Amazon Bedrock first, then Google Gemini, then the rule-based plan. A malformed or invalid model answer also fails over to the next provider, and the UI badge shows which provider wrote the plan.
+Provider failover (`src/llm/index.ts`) tries Amazon Bedrock first, then Google Gemini, then the rule-based
+plan. A malformed or invalid model answer also fails over to the next provider. The response's `source`
+field (`"bedrock"`, `"gemini"` or `"fallback"`) shows which one wrote the plan, and the UI badge shows it too.
 
 ## Cloud and AI services
 
-| Service | Use |
-|---|---|
-| Amazon Bedrock (Nova 2 Lite) | Primary model. Default `global.amazon.nova-2-lite-v1:0`, set with `BEDROCK_MODEL_ID`. Plans use a forced tool call whose input schema is the JSON Schema generated from the Zod schema; Q&A uses ConverseStream. |
-| AWS Lambda + Function URL + Lambda Web Adapter | Production hosting in Mumbai (`ap-south-1`): Node.js 22, x86_64, 512 MB. The unchanged `node:http` server runs behind a public Function URL with response streaming. Scales to zero; pay per request. |
-| AWS IAM | Lambda execution role, the only credential for Bedrock. No AWS keys in code or environment. Least privilege: CloudWatch Logs plus `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream` on Nova 2 Lite and its global inference profile only. |
-| Amazon CloudWatch Logs | Function logs. |
-| Google Gemini API | Failover model. Default `gemini-3.5-flash-lite` (override with `GEMINI_MODEL`). Called via REST, no SDK. The key is a Lambda environment variable, encrypted at rest with KMS, server-side only. |
-| Vertex AI | Optional keyless Gemini backend when `VERTEX_PROJECT` is set on Google Cloud Run. |
-| Open-Meteo (Copernicus CAMS) | Air quality, weather, boundary layer height and geocoding. Free and keyless. |
+| Service                                        | Use                                                                                                                                                                                                                                                       |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Amazon Bedrock (Nova 2 Lite)                   | Primary model. Default `global.amazon.nova-2-lite-v1:0`, set with `BEDROCK_MODEL_ID`. Plans use a forced tool call whose input schema is the JSON Schema generated from the Zod schema; questions use ConverseStream.                                     |
+| AWS Lambda + Function URL + Lambda Web Adapter | Production hosting in Mumbai (`ap-south-1`): Node.js 22, x86_64, 512 MB. The unchanged `node:http` server runs behind a public Function URL with response streaming. Scales to zero; pay per request.                                                     |
+| AWS IAM                                        | Lambda execution role, the only credential for Bedrock. No AWS keys in code or environment. Least privilege: CloudWatch Logs plus `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream` on Nova 2 Lite and its global inference profile only. |
+| Amazon CloudWatch Logs                         | Structured JSON function logs.                                                                                                                                                                                                                            |
+| Google Gemini API                              | Failover model. Default `gemini-3.5-flash-lite` (override with `GEMINI_MODEL`). Called via REST, no SDK. On Lambda the key is an environment variable, encrypted at rest with KMS, and is sent server-side only.                                          |
+| Vertex AI                                      | Keyless Gemini backend when `VERTEX_PROJECT` is set (Google Cloud Run, service account).                                                                                                                                                                  |
+| Open-Meteo (Copernicus CAMS)                   | Air quality, weather, boundary layer height and geocoding. Free and keyless.                                                                                                                                                                              |
 
 ## Architecture
 
 ```
 src/
-  server.ts     HTTP server (node:http), security headers, routing, compression, rate limit hook
-  air.ts        Open-Meteo fetch, schema validation, caching, geocoding
-  aqi.ts        Pure maths: AQI bands, smog trap, cigarettes, daytime windows, sliding window
-  impact.ts     CO2 commute model and indoor PM2.5 mass balance
-  plan.ts       Prompts, metrics assembly, AI plan, rule-based fallback, Q&A stream
-  llm.ts        Provider failover: Bedrock → Gemini → rule-based
-  bedrock.ts    Amazon Bedrock Converse client (IAM role auth, forced tool call for JSON)
-  gemini.ts     Minimal Gemini REST client: Vertex or AI Studio, retries, timeouts
-  schemas.ts    Zod schemas for requests, profile and AI output (also yields JSON Schema)
-  cache.ts      TTL cache of promises with a size cap
-  ratelimit.ts  Per-key token bucket
-scripts/
-  deploy-aws.mjs  Bundles with esbuild, then creates or updates the IAM role, Lambda and Function URL
-  build-vercel.mjs  Vercel Build Output API v3 bundle
+  server.ts        Routes and process wiring; handle() is the single request entry point
+  http.ts          Security headers, HttpError, JSON in and out, Zod validation, client IP
+  static.ts        public/ loaded at boot, hashed, brotli and gzip pre-compressed, served from memory
+  config.ts        Environment validated with Zod at startup; bad config fails fast
+  log.ts           Structured JSON logs (CloudWatch, Cloud Logging)
+  air.ts           Open-Meteo fetch and validation, caching, geocoding
+  aqi.ts           Pure maths: AQI bands, smog trap, cigarettes, daytime windows
+  impact.ts        CO2 commute model and indoor PM2.5 mass balance
+  metrics.ts       Household impact numbers, computed in code
+  schemas.ts       Zod schemas for requests, profile and AI output (also yields JSON Schema)
+  prompts.ts       System prompt and plan or question prompt builders (tagged data, injection defence)
+  fallback.ts      Rule-based plan used when no AI provider answers
+  plan.ts          Orchestration: metrics, prompt, LLM failover, validation, fallback, 30-min plan cache
+  cache.ts         TTL cache of promises with a size cap
+  ratelimit.ts     Per-key token bucket
+  llm/
+    types.ts       Provider contract, LlmError, shared constants
+    bedrock.ts     Amazon Bedrock Converse client (IAM role, forced tool call for JSON)
+    gemini.ts      Gemini REST client: AI Studio key or Vertex AI, retries, timeouts
+    index.ts       Failover: Bedrock, then Gemini
 public/
-  index.html    Single page, semantic landmarks and forms
-  styles.css    Light and dark themes, responsive layout, reduced-motion support
-  app.js        Vanilla ES module (`// @ts-check`), no framework
+  index.html       Single page with semantic landmarks and labelled forms
+  styles.css       Light and dark themes, responsive layout, reduced-motion support
+  favicon.svg
+  js/              Vanilla ES modules with // @ts-check and JSDoc, loaded with modulepreload
+    main.js        Entry point: events and page state
+    api.js         Fetch helpers and the streamed-text reader
+    profile.js     Form to request body
+    views.js       Renders the air card, places and plan
+    chart.js       Inline SVG PM2.5 chart and data table
+    format.js      Pure formatting helpers (Node-testable)
+    dom.js         DOM helpers (text as text nodes only)
+    types.js       Shared JSDoc typedefs that mirror the API
+scripts/
+  deploy-aws.ts    Bundles with esbuild, zips with fflate, creates or updates the IAM role, Lambda and Function URL
+  build-vercel.ts  Vercel Build Output API v3 bundle (build target, not production)
+test/              node:test suites for the server, plan, LLM, schemas and domain modules; test/frontend for the UI
 ```
+
+The full architecture, request flow and API reference are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## API reference
 
-| Method | Path | Description |
-|---|---|---|
-| GET | `/api/health` | Liveness check. Returns `{ "ok": true }`. |
-| GET | `/api/geocode?q=` | Place search (2–80 chars). Returns up to 5 results. |
-| GET | `/api/air?lat=&lon=` | Current air, weather, 24-hour PM2.5 and best and worst 2-hour windows. |
-| POST | `/api/plan` | Personalised plan with metrics. Body up to 4 KB, rate limited. |
-| POST | `/api/ask` | Streamed `text/plain` answer to a question. Rate limited. |
+| Method | Path                 | Description                                                                |
+| ------ | -------------------- | -------------------------------------------------------------------------- |
+| GET    | `/api/health`        | Liveness check. Returns `{ "ok": true }`.                                  |
+| GET    | `/api/geocode?q=`    | Place search (2–80 characters). Returns up to 5 results.                   |
+| GET    | `/api/air?lat=&lon=` | Current air, weather, 24-hour PM2.5 and best and worst 2-hour windows.     |
+| POST   | `/api/plan`          | Personalised plan with computed metrics. Body up to 4 KB, rate limited.    |
+| POST   | `/api/ask`           | Streamed `text/plain` answer to a question. Body up to 4 KB, rate limited. |
 
 Example `/api/plan` request body:
 
@@ -101,17 +126,16 @@ Example `/api/plan` request body:
 }
 ```
 
-Errors are `{ "error": "..." }` with status 400, 404, 413, 415, 429 or 502.
+Errors are `{ "error": "..." }` with status 400, 404, 413, 415, 429 or 502. Validation is strict: unknown keys are rejected.
 
 ## Efficiency
 
-- Zero build step locally and on Cloud Run: Node 24 runs the TypeScript sources directly. The Lambda bundle is built with esbuild.
-- Two runtime dependencies (`zod`, `@aws-sdk/client-bedrock-runtime`). No frontend framework; `public/app.js` is about 16 KB unminified.
-- Static assets are an allowlist, read once at boot, pre-compressed with brotli and gzip, and served with ETag and 304 responses.
+- No build step for local development or the container: Node 24 runs the TypeScript sources directly. Only the Lambda and Vercel bundles are built with esbuild.
+- Two runtime dependencies (`zod`, `@aws-sdk/client-bedrock-runtime`). No frontend framework.
+- Static assets are read once at boot, pre-compressed with brotli and gzip, and served with ETag and 304 responses.
 - JSON responses of 1 KB or more are brotli or gzip compressed.
 - Promise-sharing TTL caches: concurrent requests share one upstream call, and failures are never cached. Air data lasts 10 minutes, geocoding 24 hours, plans 30 minutes.
-- Coordinates snap to about 1 km, so nearby users hit the same cache entry.
-- Upstream fetches run in parallel and have timeouts.
+- Coordinates snap to about 1 km so nearby users share a cache entry; upstream fetches run in parallel with timeouts.
 - The prompt omits the 24-hour hourly array to cut tokens.
 - Q&A stops pulling tokens from the model when the client disconnects.
 - Window search is a single O(n) pass with a running sum.
@@ -121,14 +145,14 @@ Errors are `{ "error": "..." }` with status 400, 404, 413, 415, 429 or 502.
 Summary of [SECURITY.md](SECURITY.md):
 
 - Strict Content-Security-Policy (`script-src 'self'`, no inline code), HSTS, `X-Frame-Options: DENY`, `nosniff`, Referrer-Policy and Permissions-Policy (geolocation limited to self).
-- Zod strict schemas on every body and query: unknown keys rejected, enums for profile fields, numeric ranges enforced.
+- Zod strict schemas on every body and query: unknown keys rejected, enums for profile fields, numeric ranges enforced. Configuration is validated at startup.
 - 4 KB request body cap.
-- Per-IP token-bucket rate limiting on the AI endpoints.
-- Static files come from an in-memory allowlist, so path traversal is not possible.
+- 4 KB body cap and per-IP token-bucket rate limiting on the AI endpoints.
+- Static files come from an in-memory allowlist built at boot, so path traversal is not possible.
 - All AI calls are server-side. Bedrock authenticates with the Lambda IAM role; the Gemini key goes in a request header, never in a URL.
 - Prompt-injection defence: user text is length-limited, delimited, and declared as data in the system instruction.
 - AI output is schema-validated and rendered with `textContent` only, never as HTML.
-- Generic error messages; no stack traces reach clients.
+- Generic error messages; no stack traces reach clients. Structured logs never include request bodies or secrets.
 - Container runs as the non-root `node` user.
 - CI runs `npm audit` (production dependencies, high and above) and gitleaks.
 
@@ -139,32 +163,36 @@ Summary of [SECURITY.md](SECURITY.md):
 - Results in `aria-live` regions with `aria-busy` while loading. Focus moves to the generated plan.
 - AQI is never shown by colour alone: each level has a text label beside the colour swatch.
 - The 24-hour PM2.5 chart has a "Show data table" alternative.
-- Fully keyboard usable, with visible focus rings.
-- `prefers-reduced-motion` and `prefers-color-scheme` (dark mode) supported.
-- Layout works at 320 px with no horizontal scroll.
+- Fully keyboard usable with visible focus rings; `prefers-reduced-motion` and dark mode supported; layout works at 320 px with no horizontal scroll.
 - The `lang` attribute follows the selected language.
+
+## Code quality
+
+- **Strict TypeScript everywhere.** `strict`, `noUncheckedIndexedAccess`, `noImplicitReturns`, `noUnusedLocals` and `noUnusedParameters` apply to `src`, `test` and `scripts`. Browser modules in `public/js` are checked JavaScript (`checkJs`) with JSDoc types. `tsconfig.json` is the single source of truth.
+- **Prettier** for formatting (`format:check` in CI) and **ESLint** with typescript-eslint for linting.
+- **Structured logging and single-responsibility modules.** `src/log.ts` writes one JSON line per event, without request bodies. Routes, HTTP primitives, static assets, configuration, domain maths and LLM providers each live in their own module behind a clear contract.
+- **One command for every gate.** `npm run check` runs formatting, lint, typecheck and the coverage gates.
 
 ## Testing
 
-The suite uses Node's built-in test runner, so there are no test dependencies.
+The suite uses Node's built-in test runner, so there are no test dependencies. The current suite has 258 tests.
 
 ```bash
-npm test                 # node --test
-npm run test:coverage    # with coverage for src/
-npm run typecheck        # tsc
-npm run lint             # eslint
+npm test                 # node --test (258 tests)
+npm run test:coverage    # coverage gates: lines ≥ 90%, branches ≥ 80%, functions ≥ 90%
+npm run typecheck        # tsc (strict, includes scripts and checked JavaScript)
+npm run lint             # ESLint
+npm run format:check     # Prettier
+npm run check            # all of the above
 ```
 
 Coverage areas:
 
-- AQI bands and boundaries; window search; impact maths (commute and indoor).
-- Caches (TTL, in-flight sharing, failure eviction) and the rate limiter.
-- Schemas, including strict rejection of unknown keys.
-- Gemini client with mocked `fetch`: key sent in header, retry on transient errors.
-- Fallback plan.
+- AQI bands, window search, impact maths, caches (TTL, in-flight sharing, failure eviction), the rate limiter, and strict schemas that reject unknown keys.
+- LLM providers with mocked `fetch`: Bedrock forced tool call and streaming, Gemini key sent in a header with retries, and failover in both directions.
+- Plan orchestration: provider reported as `source`, plan cache, and the rule-based fallback.
 - Full HTTP server: security headers, compression, ETag, path traversal, 400 / 413 / 415 / 429 / 502 paths, and streaming.
-
-CI (`.github/workflows/ci.yml`) runs lint, typecheck, tests, `npm audit` and gitleaks on every push and pull request to `main`.
+- Frontend unit tests in `test/frontend`: formatting helpers, the profile builder, and a static accessibility check of `index.html` (landmarks, heading order, labelled controls, noscript fallback).
 
 ## Run locally
 
@@ -173,10 +201,8 @@ Requires Node 24 or later.
 ```bash
 npm install
 cp .env.example .env     # set GEMINI_API_KEY (Google AI Studio key), or BEDROCK_MODEL_ID with AWS credentials
-npm run dev
+npm run dev              # then open http://localhost:8080
 ```
-
-Open http://localhost:8080.
 
 ## Deploy
 
@@ -186,16 +212,11 @@ Open http://localhost:8080.
 npm run deploy:aws       # needs AWS CLI v2, configured
 ```
 
-The script (`scripts/deploy-aws.mjs`):
+The script (`scripts/deploy-aws.ts`) bundles the sources with esbuild, zips them with fflate together with `public/`, then creates or updates the IAM execution role (CloudWatch Logs plus Bedrock invoke on Nova 2 Lite only), the Lambda function (Node.js 22, x86_64, 512 MB, Lambda Web Adapter layer) and the public Function URL with response streaming.
 
-- bundles the sources with esbuild and zips them;
-- creates or updates the IAM execution role (CloudWatch Logs plus Bedrock invoke on Nova 2 Lite only);
-- creates or updates the Lambda function (Node.js 22, x86_64, 512 MB) with the Lambda Web Adapter layer;
-- creates or updates the public Function URL with response streaming.
+### Vercel (build target, not production)
 
-### Vercel
-
-`npm run build:vercel && vercel deploy --prebuilt --prod` builds a single bundled Node function (Build Output API v3). It is no longer the production host.
+`npm run build:vercel && vercel deploy --prebuilt --prod` packages the app as a single bundled Node function (Build Output API v3). Production runs on AWS.
 
 ### Containers (Cloud Run, App Runner)
 
@@ -211,7 +232,7 @@ gcloud run deploy saans --source . --region asia-south1 --allow-unauthenticated 
 - Model figures are indicative. The indoor model is steady-state, and the CO2 figures use average emission factors for Indian cities.
 - Saans gives public-health information, not medical advice. Alerts point to a doctor for warning symptoms.
 - The rate limiter and caches are per instance. On Lambda that means per execution environment; scaling out needs a shared store such as Redis.
-- The fallback plan is English only.
+- The rule-based fallback plan is English only.
 
 ## License
 

@@ -21,7 +21,8 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm test
+      - run: npm run format:check
+      - run: npm run test:coverage
 
   audit:
     runs-on: ubuntu-latest

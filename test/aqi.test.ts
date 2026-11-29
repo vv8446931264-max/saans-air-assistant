@@ -135,6 +135,9 @@ describe("findWindow", () => {
   });
 
   it("returns null when the filter rejects every window", () => {
-    assert.equal(findWindow(hoursFrom([1, 2, 3]), 2, "min", () => false), null);
+    assert.equal(
+      findWindow(hoursFrom([1, 2, 3]), 2, "min", () => false),
+      null,
+    );
   });
 });

@@ -16,20 +16,36 @@ const realFetch = globalThis.fetch;
 
 const FAILING_LAT = 12.34; // the air-quality mock answers 500 for this latitude
 const hourlyTimes = Array.from({ length: 24 }, (_, h) => `2026-01-15T${String(h).padStart(2, "0")}:00`);
-const hourlyPm25 = [90, 95, 100, 110, 120, 130, 140, 120, 80, 60, 40, 35, 30, 32, 45, 70, 100, 140, 160, 170, 150, 130, 110, 100];
+const hourlyPm25 = [
+  90, 95, 100, 110, 120, 130, 140, 120, 80, 60, 40, 35, 30, 32, 45, 70, 100, 140, 160, 170, 150, 130, 110, 100,
+];
 
 const airPayload = {
   timezone: "Asia/Kolkata",
-  current: { time: "2026-01-15T07:00", us_aqi: 252, pm2_5: 140.04, pm10: 210, nitrogen_dioxide: 55, ozone: 12, carbon_monoxide: 900 },
+  current: {
+    time: "2026-01-15T07:00",
+    us_aqi: 252,
+    pm2_5: 140.04,
+    pm10: 210,
+    nitrogen_dioxide: 55,
+    ozone: 12,
+    carbon_monoxide: 900,
+  },
   hourly: { time: hourlyTimes, pm2_5: hourlyPm25, us_aqi: hourlyPm25.map((v) => v * 1.8) },
 };
 const weatherPayload = {
   current: { temperature_2m: 9.5, wind_speed_10m: 3.2, relative_humidity_2m: 78 },
   hourly: { boundary_layer_height: [140] },
 };
-const geocodePayload = { results: [{ name: "Pune", admin1: "Maharashtra", country: "India", latitude: 18.5204, longitude: 73.8567 }] };
+const geocodePayload = {
+  results: [{ name: "Pune", admin1: "Maharashtra", country: "India", latitude: 18.5204, longitude: 73.8567 }],
+};
 
-const geminiCalls: { url: string; headers: Record<string, string>; body: { contents: { parts: { text: string }[] }[] } }[] = [];
+const geminiCalls: {
+  url: string;
+  headers: Record<string, string>;
+  body: { contents: { parts: { text: string }[] }[] };
+}[] = [];
 const SSE_CHUNKS = ["Wear an N95 ", "outdoors. ", "This is information, not medical advice."];
 
 function sseResponse(chunks: string[]): Response {
@@ -37,7 +53,9 @@ function sseResponse(chunks: string[]): Response {
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
       for (const text of chunks) {
-        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] })}\n\n`));
+        controller.enqueue(
+          encoder.encode(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] })}\n\n`),
+        );
       }
       controller.close();
     },
@@ -50,13 +68,19 @@ async function fakeFetch(input: string | URL | Request, init?: RequestInit): Pro
   if (url.hostname === "127.0.0.1") return realFetch(input, init); // our own test server
   switch (url.hostname) {
     case "air-quality-api.open-meteo.com":
-      return url.searchParams.get("latitude") === String(FAILING_LAT) ? new Response("boom", { status: 500 }) : Response.json(airPayload);
+      return url.searchParams.get("latitude") === String(FAILING_LAT)
+        ? new Response("boom", { status: 500 })
+        : Response.json(airPayload);
     case "api.open-meteo.com":
       return Response.json(weatherPayload);
     case "geocoding-api.open-meteo.com":
       return Response.json(geocodePayload);
     case "generativelanguage.googleapis.com": {
-      geminiCalls.push({ url: url.href, headers: init?.headers as Record<string, string>, body: JSON.parse(String(init?.body)) });
+      geminiCalls.push({
+        url: url.href,
+        headers: init?.headers as Record<string, string>,
+        body: JSON.parse(String(init?.body)),
+      });
       return url.pathname.endsWith(":streamGenerateContent")
         ? sseResponse(SSE_CHUNKS)
         : Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(aiPlan()) }] } }] });
@@ -79,7 +103,11 @@ interface Reply {
 let server: Server;
 let port = 0;
 
-function send(method: string, path: string, opts: { headers?: Record<string, string>; body?: string } = {}): Promise<Reply> {
+function send(
+  method: string,
+  path: string,
+  opts: { headers?: Record<string, string>; body?: string } = {},
+): Promise<Reply> {
   return new Promise((resolve, reject) => {
     const req = request({ host: "127.0.0.1", port, method, path, headers: opts.headers }, (res) => {
       const chunks: Buffer[] = [];
@@ -91,7 +119,7 @@ function send(method: string, path: string, opts: { headers?: Record<string, str
           headers: res.headers,
           body,
           text: () => body.toString("utf8"),
-          json: <T,>() => JSON.parse(body.toString("utf8")) as T,
+          json: <T>() => JSON.parse(body.toString("utf8")) as T,
         });
       });
     });
@@ -105,7 +133,10 @@ const nextIp = () => `198.51.100.${++ipCounter}`;
 
 const postJson = (path: string, payload: unknown, headers: Record<string, string> = {}) => {
   const body = typeof payload === "string" ? payload : JSON.stringify(payload);
-  return send("POST", path, { body, headers: { "content-type": "application/json", "x-forwarded-for": nextIp(), ...headers } });
+  return send("POST", path, {
+    body,
+    headers: { "content-type": "application/json", "x-forwarded-for": nextIp(), ...headers },
+  });
 };
 
 let planCounter = 0;
@@ -158,8 +189,8 @@ describe("static assets and security headers", () => {
   });
 
   it("negotiates brotli and the body decompresses to the original", async () => {
-    const plain = await send("GET", "/app.js");
-    const br = await send("GET", "/app.js", { headers: { "accept-encoding": "gzip, br" } });
+    const plain = await send("GET", "/js/main.js");
+    const br = await send("GET", "/js/main.js", { headers: { "accept-encoding": "gzip, br" } });
     assert.equal(br.headers["content-encoding"], "br");
     assert.equal(br.headers["vary"], "accept-encoding");
     assert.deepEqual(brotliDecompressSync(br.body), plain.body);
@@ -167,7 +198,10 @@ describe("static assets and security headers", () => {
   });
 
   it("falls back to gzip, then to identity", async () => {
-    assert.equal((await send("GET", "/styles.css", { headers: { "accept-encoding": "gzip" } })).headers["content-encoding"], "gzip");
+    assert.equal(
+      (await send("GET", "/styles.css", { headers: { "accept-encoding": "gzip" } })).headers["content-encoding"],
+      "gzip",
+    );
     assert.equal((await send("GET", "/styles.css")).headers["content-encoding"], undefined);
   });
 
@@ -190,7 +224,15 @@ describe("static assets and security headers", () => {
   });
 
   it("never serves files outside the public allowlist (path traversal)", async () => {
-    for (const path of ["/../package.json", "/%2e%2e/src/server.ts", "/..%2fpackage.json", "/src/server.ts", "/%2e%2e%2f%2e%2e%2fpackage.json", "/index.html"]) {
+    for (const path of [
+      "/../package.json",
+      "/%2e%2e/src/server.ts",
+      "/..%2fpackage.json",
+      "/src/server.ts",
+      "/%2e%2e%2f%2e%2e%2fpackage.json",
+      "/js/../../package.json",
+      "/.env",
+    ]) {
       const res = await send("GET", path);
       assert.equal(res.status, 404, path);
       assert.doesNotMatch(res.text(), /saans-air-assistant|createServer|SECURITY_HEADERS/, path);
@@ -261,7 +303,9 @@ describe("GET /api/geocode", () => {
   it("returns snapped coordinates for a place", async () => {
     const res = await send("GET", "/api/geocode?q=Pune");
     assert.equal(res.status, 200);
-    assert.deepEqual(res.json(), { results: [{ name: "Pune", admin1: "Maharashtra", country: "India", lat: 18.52, lon: 73.86 }] });
+    assert.deepEqual(res.json(), {
+      results: [{ name: "Pune", admin1: "Maharashtra", country: "India", lat: 18.52, lon: 73.86 }],
+    });
   });
 
   it("rejects missing, too short and too long queries", async () => {
@@ -275,7 +319,12 @@ describe("POST /api/plan", () => {
   it("returns source, air, metrics and a plan for a valid request", async () => {
     const res = await postJson("/api/plan", planBody());
     assert.equal(res.status, 200);
-    const body = res.json<{ source: string; air: { current: unknown }; metrics: { indoor: unknown; commute: unknown[] }; plan: { headline: string } }>();
+    const body = res.json<{
+      source: string;
+      air: { current: unknown };
+      metrics: { indoor: unknown; commute: unknown[] };
+      plan: { headline: string };
+    }>();
     assert.equal(body.source, "gemini");
     assert.ok(body.air.current);
     assert.ok(body.metrics.indoor);
@@ -294,7 +343,10 @@ describe("POST /api/plan", () => {
   });
 
   it("rejects a wrong content type with 415", async () => {
-    const res = await send("POST", "/api/plan", { body: JSON.stringify(planBody()), headers: { "content-type": "text/plain" } });
+    const res = await send("POST", "/api/plan", {
+      body: JSON.stringify(planBody()),
+      headers: { "content-type": "text/plain" },
+    });
     assert.equal(res.status, 415);
   });
 
@@ -317,7 +369,8 @@ describe("POST /api/plan", () => {
 
   it("does not spend rate-limit quota on invalid requests", async () => {
     const ip = nextIp();
-    for (let i = 0; i < 15; i++) assert.equal((await postJson("/api/plan", { nope: true }, { "x-forwarded-for": ip })).status, 400);
+    for (let i = 0; i < 15; i++)
+      assert.equal((await postJson("/api/plan", { nope: true }, { "x-forwarded-for": ip })).status, 400);
     assert.equal((await postJson("/api/plan", planBody(), { "x-forwarded-for": ip })).status, 200);
   });
 
@@ -330,7 +383,8 @@ describe("POST /api/plan", () => {
   it("rate-limits one client after a burst of 10 requests", async () => {
     const ip = nextIp();
     const statuses: number[] = [];
-    for (let i = 0; i < 12; i++) statuses.push((await postJson("/api/plan", planBody(), { "x-forwarded-for": ip })).status);
+    for (let i = 0; i < 12; i++)
+      statuses.push((await postJson("/api/plan", planBody(), { "x-forwarded-for": ip })).status);
     assert.deepEqual(statuses, [...Array<number>(10).fill(200), 429, 429]);
     // A different client is unaffected.
     assert.equal((await postJson("/api/plan", planBody())).status, 200);

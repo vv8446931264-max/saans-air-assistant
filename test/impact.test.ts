@@ -45,7 +45,10 @@ describe("commuteImpact", () => {
 
   it("never suggests a swap that emits more than the current mode", () => {
     const { swaps } = commuteImpact("metro", 8, 5);
-    assert.deepEqual(swaps.map((s) => s.mode), ["bicycle"]);
+    assert.deepEqual(
+      swaps.map((s) => s.mode),
+      ["bicycle"],
+    );
     assert.ok(swaps.every((s) => s.weeklyKgCo2Saved > 0));
   });
 

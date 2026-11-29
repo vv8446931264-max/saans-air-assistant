@@ -23,14 +23,48 @@ type Band = Omit<Category, "level"> & { max: number };
 
 /** US EPA AQI bands. Upper bound inclusive; the last band is open-ended so every value matches. */
 export const AQI_BANDS: readonly Band[] = [
-  { max: 50, label: "Good", color: "#00e400", advice: "Air is clean — a good time to air out your home and exercise outdoors." },
-  { max: 100, label: "Moderate", color: "#ffff00", advice: "Unusually sensitive people should limit long or intense outdoor exertion." },
-  { max: 150, label: "Unhealthy for Sensitive Groups", color: "#ff7e00", advice: "Children, older adults and people with asthma or heart disease should cut outdoor exertion." },
-  { max: 200, label: "Unhealthy", color: "#ff0000", advice: "Everyone should reduce prolonged outdoor exertion; sensitive groups should stay indoors." },
-  { max: 300, label: "Very Unhealthy", color: "#8f3f97", advice: "Avoid outdoor exertion, keep windows shut and run air purifiers." },
-  { max: Infinity, label: "Hazardous", color: "#7e0023", advice: "Health emergency: stay indoors with filtered air and wear an N95 if you must go out." },
+  {
+    max: 50,
+    label: "Good",
+    color: "#00e400",
+    advice: "Air is clean — a good time to air out your home and exercise outdoors.",
+  },
+  {
+    max: 100,
+    label: "Moderate",
+    color: "#ffff00",
+    advice: "Unusually sensitive people should limit long or intense outdoor exertion.",
+  },
+  {
+    max: 150,
+    label: "Unhealthy for Sensitive Groups",
+    color: "#ff7e00",
+    advice: "Children, older adults and people with asthma or heart disease should cut outdoor exertion.",
+  },
+  {
+    max: 200,
+    label: "Unhealthy",
+    color: "#ff0000",
+    advice: "Everyone should reduce prolonged outdoor exertion; sensitive groups should stay indoors.",
+  },
+  {
+    max: 300,
+    label: "Very Unhealthy",
+    color: "#8f3f97",
+    advice: "Avoid outdoor exertion, keep windows shut and run air purifiers.",
+  },
+  {
+    max: Infinity,
+    label: "Hazardous",
+    color: "#7e0023",
+    advice: "Health emergency: stay indoors with filtered air and wear an N95 if you must go out.",
+  },
 ];
 
+/**
+ * Maps a US AQI value to its EPA band.
+ * @example categorize(226).label // → "Very Unhealthy"
+ */
 export function categorize(usAqi: number): Category {
   const level = AQI_BANDS.findIndex((band) => usAqi <= band.max);
   const { label, color, advice } = AQI_BANDS[level]!;
@@ -40,13 +74,16 @@ export function categorize(usAqi: number): Category {
 /** 22 µg/m³ of PM2.5 breathed for 24 h ≈ smoking one cigarette (Berkeley Earth, 2015). */
 export const PM25_PER_CIGARETTE = 22;
 
+/** Rounds to one decimal place, the precision every displayed figure uses. */
 export const round1 = (n: number): number => Math.round(n * 10) / 10;
 
+/** Daily PM2.5 exposure expressed as cigarettes smoked (1 decimal). Negative inputs clamp to 0. */
 export const cigarettesPerDay = (pm25: number): number => round1(Math.max(0, pm25) / PM25_PER_CIGARETTE);
 
 /** Winter smog trap: almost no wind plus a shallow mixing layer means emissions pile up near the ground. */
 export const SMOG_TRAP = { maxWindKmh: 7, maxBoundaryLayerM: 300 } as const;
 
+/** True when wind is below 7 km/h and the boundary layer is below 300 m (both strict). */
 export const isSmogTrap = (windKmh: number, boundaryLayerM: number): boolean =>
   windKmh < SMOG_TRAP.maxWindKmh && boundaryLayerM < SMOG_TRAP.maxBoundaryLayerM;
 

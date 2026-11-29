@@ -2,7 +2,15 @@
 import { z } from "zod";
 import { COMMUTE_MODES } from "./impact.ts";
 
-export const LANGUAGES = { en: "English", hi: "Hindi", bn: "Bengali", mr: "Marathi", ta: "Tamil", te: "Telugu", es: "Spanish" } as const;
+export const LANGUAGES = {
+  en: "English",
+  hi: "Hindi",
+  bn: "Bengali",
+  mr: "Marathi",
+  ta: "Tamil",
+  te: "Telugu",
+  es: "Spanish",
+} as const;
 export type Language = keyof typeof LANGUAGES;
 
 const lat = z.number().min(-90).max(90);
@@ -51,9 +59,18 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 export const aiPlanSchema = z.object({
   headline: text(200),
   summary: text(1200),
-  routine: z.array(z.object({ time: text(20), action: text(300), why: text(400) })).min(1).max(10),
-  indoorHacks: z.array(z.object({ title: text(120), how: text(400), impact: text(300) })).min(1).max(8),
-  alternatives: z.array(z.object({ swap: text(160), impact: text(400) })).min(1).max(6),
+  routine: z
+    .array(z.object({ time: text(20), action: text(300), why: text(400) }))
+    .min(1)
+    .max(10),
+  indoorHacks: z
+    .array(z.object({ title: text(120), how: text(400), impact: text(300) }))
+    .min(1)
+    .max(8),
+  alternatives: z
+    .array(z.object({ swap: text(160), impact: text(400) }))
+    .min(1)
+    .max(6),
   alerts: z.array(text(300)).max(6),
 });
 export type AiPlan = z.infer<typeof aiPlanSchema>;

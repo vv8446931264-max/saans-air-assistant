@@ -11,11 +11,14 @@
     "start": "node src/server.ts",
     "dev": "node --watch --env-file-if-exists=.env src/server.ts",
     "test": "node --test \"test/**/*.test.ts\"",
-    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"src/**\" \"test/**/*.test.ts\"",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-include=\"public/js/**\" --test-coverage-lines=90 --test-coverage-branches=80 --test-coverage-functions=90 \"test/**/*.test.ts\"",
     "lint": "eslint .",
     "typecheck": "tsc",
-    "build:vercel": "node scripts/build-vercel.mjs",
-    "deploy:aws": "node scripts/deploy-aws.mjs"
+    "build:vercel": "node scripts/build-vercel.ts",
+    "deploy:aws": "node scripts/deploy-aws.ts",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm run test:coverage"
   },
   "dependencies": {
     "@aws-sdk/client-bedrock-runtime": "^3.1179.0",
@@ -26,7 +29,9 @@
     "@types/node": "^24.0.0",
     "esbuild": "^0.28.2",
     "eslint": "^9.0.0",
+    "fflate": "^0.8.3",
     "globals": "^16.0.0",
+    "prettier": "^3.10.1",
     "typescript": "^5.9.0",
     "typescript-eslint": "^8.0.0"
   }
